@@ -1,0 +1,17 @@
+import type { OpDef } from '../types'
+import { gray } from './gray'
+import { blur } from './blur'
+import { threshold } from './threshold'
+import { canny } from './canny'
+
+export const OPS: OpDef[] = [gray, blur, threshold, canny]
+
+export const OPS_BY_ID = new Map(OPS.map(o => [o.id, o]))
+
+export function defaultParams(opId: string): Record<string, any> {
+    const def = OPS_BY_ID.get(opId)
+    if (!def) throw new Error(`未知算子: ${opId}`)
+    const p: Record<string, any> = {}
+    for (const f of def.fields) p[f.key] = f.def
+    return p
+}
