@@ -14,10 +14,16 @@ export interface OpDef {
     id: string
     label: string
     fields: OpField[]
-    apply: (cv: CV, src: any, p: Record<string, any>) => any
+    apply: (cv: CV, src: any, p: Record<string, any>, ctx: Ctx) => any
 }
 
 export interface Step {
     op: string
     params?: Record<string, any>
 }
+
+export interface Ctx {
+    data: Record<string, unknown>
+    log(msg: string): void
+}
+

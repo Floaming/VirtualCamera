@@ -36,6 +36,16 @@ const CASES: { name: string; steps: any[] }[] = [
   { name: '灰度→模糊5', steps: [{ op: 'gray' }, { op: 'blur', params: { k: 5 } }] },
   { name: '灰度→二值化125', steps: [{ op: 'gray' }, { op: 'threshold', params: { thres: 125 } }] },
   { name: '灰度→Canny', steps: [{ op: 'gray' }, { op: 'canny', params: { low: 50, high: 200 } }] },
+
+  { name: '灰度→二值化125', steps: [
+      { op: 'gray' },
+      { op: 'threshold', params: { auto: false, thres: 125 } },
+  ] },  
+  { name: '灰度→二值化(Otsu)→轮廓', steps: [
+      { op: 'gray' },
+      { op: 'threshold' },
+      { op: 'contours', params: { minArea: 500 } },
+  ] },
 ]
 
 async function selfTest() {
@@ -51,7 +61,8 @@ async function selfTest() {
       try {
         const r = runPipeline(cv, src, kase.steps)
         cv.imshow(c, r.out)
-        parts.push(`${kase.name} ${r.ms.toFixed(1)}ms`)
+        const n = (r.data.contours as unknown[] | undefined)?.length
+        parts.push(`${kase.name} ${r.ms.toFixed(1)}ms${n === undefined ? '' : ` [${n} 个轮廓]`}`)
         r.out.delete()
       } catch (e) {
         parts.push(`${kase.name} ✗ ${(e as Error)?.message ?? e}`)
@@ -69,7 +80,7 @@ async function selfTest() {
 
 <template>
   <div class="wrap">
-    <img ref="img" src="/img/zidane.jpg" alt="" style="display: none" />
+    <img ref="img" src="/img/pills.jpg" alt="" style="display: none" />
     <canvas ref="canvas" class="stage" />
     <div class="bar">
       <button @click="selfTest">跑自检</button>
