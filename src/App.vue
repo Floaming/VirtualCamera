@@ -39,24 +39,30 @@ const CASES: { name: string; steps: any[] }[] = [
 ]
 
 async function selfTest() {
+  let src: any = null
   try {
     const cv = await getCv()
     const c = canvas.value!
-    const src = cv.imread(c)
+    src = cv.imread(c)
     const before = heapMB(cv)
     const parts: string[] = []
 
     for (const kase of CASES) {
-      const r = runPipeline(cv, src, kase.steps)
-      cv.imshow(c, r.out)
-      parts.push(`${kase.name} ${r.ms.toFixed(1)}ms`)
-      r.out.delete()
+      try {
+        const r = runPipeline(cv, src, kase.steps)
+        cv.imshow(c, r.out)
+        parts.push(`${kase.name} ${r.ms.toFixed(1)}ms`)
+        r.out.delete()
+      } catch (e) {
+        parts.push(`${kase.name} ✗ ${(e as Error)?.message ?? e}`)
+      }
     }
 
-    src.delete()
     say(`${parts.join(' · ')} · 堆 ${before}→${heapMB(cv)}MB`)
   } catch (e) {
     say('✗ ' + ((e as Error)?.message ?? String(e)))
+  } finally {
+    if (src) src.delete()
   }
 }
 </script>

@@ -1,4 +1,5 @@
 import type { OpDef } from '../types'
+import { ensureGray } from './ensure'
 
 export const canny: OpDef = {
     id: 'canny',
@@ -10,18 +11,18 @@ export const canny: OpDef = {
     apply(cv, src, p) {
         const low = Number(p.low)
         const high = Number(p.high)
-        const dst = new cv.Mat()
+        if (low >= high) throw new Error('Canny 低阈值必须小于高阈值')
 
-        // 如果是灰度图，直接二值化
-        if (src.channels() === 1) {
-            cv.Canny(src, dst, low, high)
+        const dst = new cv.Mat()
+        const g = ensureGray(cv, src)
+        try {
+            cv.Canny(g.mat, dst, low, high)
             return dst
+        } catch (e) {
+            dst.delete()
+            throw e
+        } finally {
+            if (g.owned) g.mat.delete()
         }
-        // 如果是彩色图，先转灰度图，再二值化
-        const gray = new cv.Mat()
-        cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY)
-        cv.Canny(gray, dst, low, high)
-        gray.delete()
-        return dst
     },
 }

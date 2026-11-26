@@ -1,0 +1,359 @@
+# VirtualCamera 复现计划
+
+> 从 `D:\Code\VirtualCamera\demo02`（旧项目，Vue 3 + Vite 1 + 全局 opencv.js + 已下线后端）重写为一个可维护的虚拟相机 / 图像处理学习项目。
+> 本文档是活文档：每当一个里程碑完成，更新 §2 状态表与 §12 变更记录。
+
+---
+
+## 0. 怎么用这份文档
+
+- 每次开始工作前：看 §2 状态，确认下一步是什么。
+- 每完成一个里程碑：跑完它的「验收」，勾掉复选框，提交，更新 §12。
+- 遇到诡异 bug：先查 §10 排查手册，大多数坑已经踩过一遍。
+
+---
+
+## 1. 目标
+
+1. **学会**：Vue 3 + TypeScript + Vite 的现代前端工程；OpenCV.js 的图像处理;浏览器里的实时视频管线。
+2. **做出来**：一个能把「图片 / 摄像头 / 视频」送进同一条算法流水线、并且能标定尺寸的网页工具。
+3. **告别旧项目的病**：算法逻辑散落在组件里、参数与算法不同步、Mat 内存泄漏、加一个算法要改五个文件。
+
+---
+
+## 2. 状态
+
+| 里程碑 | 内容 | 状态 |
+|---|---|---|
+| M0 | 骨架 + OpenCV 冒烟（图变灰） | ✅ 完成（`c62e363`） |
+| M1 | 算子表 + 流水线 + 自检页 | 🟡 代码已写，待验收 |
+| M1.5 | 轮廓算子（数组型对象释放） | ⬜ |
+| M2 | 图片工作台（载入 / 撤销 / 保存） | ⬜ |
+| M3 | schema 驱动的参数面板 | ⬜ |
+| M4 | 视频与摄像头（限帧 / 内存仪表） | ⬜ |
+| M5 | 标定与尺寸测量 | ⬜ |
+| M6 | 工程化（测试 / Worker / 构建 / 部署） | ⬜ |
+
+---
+
+## 3. 环境
+
+| 项 | 版本 / 值 |
+|---|---|
+| 仓库 | `D:\Code\VirtualCamera\VirtualCamera`（独立 git 仓库，`demo02` 是兄弟目录、不在仓库内） |
+| Node | v24.15.0 |
+| 包管理 | pnpm 9.13.2 |
+| Vite | 8.3.6（rolldown 预打包） |
+| Vue | 3.5.44 |
+| TypeScript | ~6.0.3 |
+| OpenCV | `@techstark/opencv-js` 4.12.0-release.1（已安装，但**当前实际加载的是** `public/vendor/opencv.js`） |
+| Dev server | `pnpm dev` → http://localhost:5173 |
+
+**OpenCV 的加载方式（重要）**：不走 npm import，而是把单文件构建拷进 `public/vendor/opencv.js`，用 `index.html` 里的 `<script src="/vendor/opencv.js"></script>` 加载，代码里读全局 `window.cv`。
+
+理由：10MB 的内嵌 wasm 交给打包器处理会引入模块互操作问题，且实例是否唯一难以确认。走静态脚本后 `window.cv` 可以在 Console 直接检查，问题排查成本大幅下降。
+
+---
+
+## 4. 架构
+
+三层，单向依赖：
+
+```
+UI 层        src/views/**  src/components/**
+             只碰 DOM、只调 store 和 vision 的公开函数
+   ↓
+应用层        src/stores/**（Pinia）
+             配置（持久化）+ 运行时状态（不持久化）
+   ↓
+视觉内核      src/vision/**（纯 TypeScript，零 Vue 依赖）
+             算法、流水线、内存管理
+```
+
+### 铁律
+
+`src/vision/**` 里**不许出现**：`defineStore`、`ref`、`computed`、`.vue` 导入、`document`（`sources.ts` 例外，它专门负责取帧）。
+
+违反这条的后果：内核无法单测、无法搬进 Web Worker、无法复用。这是整个重构最重要的约束。
+
+---
+
+## 5. 目录结构
+
+```
+VirtualCamera/
+├── public/
+│   ├── img/zidane.jpg          测试图（来自旧项目）
+│   └── vendor/opencv.js        10MB 单文件 OpenCV（进 git，见 §12 决策）
+├── src/
+│   ├── vision/                 ← 纯 TS 内核
+│   │   ├── cv.ts               getCv()：拿到已就绪的 cv 对象（唯一入口）
+│   │   ├── types.ts            OpField / OpDef / Step
+│   │   ├── pipeline.ts         runPipeline()：按顺序执行 + 管理 Mat 生命周期
+│   │   ├── sources.ts          （M4）帧源抽象：图片 / 摄像头 / 视频文件
+│   │   ├── measure.ts          （M5）标定与尺寸计算
+│   │   └── ops/
+│   │       ├── index.ts        注册表：OPS / OPS_BY_ID / defaultParams
+│   │       ├── gray.ts
+│   │       ├── blur.ts
+│   │       ├── threshold.ts
+│   │       └── canny.ts
+│   ├── stores/
+│   │   ├── settings.ts         配置：算子参数、算法勾选（持久化 localStorage）
+│   │   └── workspace.ts        运行时：当前图、步骤栈、日志（不持久化）
+│   ├── components/
+│   │   ├── CanvasViewer.vue    画布显示 + 缩放
+│   │   ├── OpList.vue          算子勾选列表（由 OPS 生成）
+│   │   ├── OpForm.vue          参数面板（由 fields 生成）
+│   │   └── InfoLog.vue         操作日志
+│   ├── views/
+│   │   ├── Workbench.vue       图片处理
+│   │   ├── Pipeline.vue        算法配置（旧 Algo.vue 的替代）
+│   │   ├── Video.vue           视频与摄像头
+│   │   └── Calibration.vue     标定与测量
+│   ├── App.vue                 当前：M1 自检页
+│   └── main.ts
+└── PLAN.md                     本文档
+```
+
+---
+
+## 6. 里程碑
+
+### M0 ✅ 骨架 + OpenCV 冒烟
+
+- 产出：`src/vision/cv.ts`、`App.vue`（图 → 灰度 → 画布）
+- 验收：变灰成功；日志显示 OpenCV 版本；Console 无红字；连点 20 次 wasm 堆不涨
+- 提交：`feat(vision): opencv smoke test`
+
+### M1 🟡 算子表 + 流水线
+
+- 产出：`types.ts`、`ops/*`（gray / blur / threshold / canny）、`pipeline.ts`、自检页
+- 验收：
+  - [ ] 点「跑自检」四组全部出耗时，画布停在边缘图
+  - [ ] 日志 `堆 A→B MB` 两数相等
+  - [ ] 负面测试：`k: 4` 报「必须是正奇数」；`op: 'xxx'` 报「未知算子」
+  - [ ] 连点 20 次堆不涨
+- 提交：`feat(vision): add operator table and pipeline`
+
+### M1.5 轮廓算子
+
+- 目标：处理"数组型"返回值——`cv.MatVector` / `cv.RectVector` 的释放规则与 Mat 不同。
+- 产出：`ops/contours.ts`（返回带标注的图 + 轮廓数据）
+- 需要先解决：算子如何返回"图 + 数据"两样东西（提议 `apply` 只能返回 Mat，数据通过第三参 `ctx` 收集，或引入 `OpResult` 类型）。
+- 技术点：`findContours` 用 `RETR_EXTERNAL` + `CHAIN_APPROX_SIMPLE`；面积过滤 `contourArea`；`boundingRect`；`arcLength` 求周长。
+- 验收：能在硬币图上框出 5-6 个轮廓并报面积；堆不涨。
+
+### M2 图片工作台
+
+- 目标：替换旧 `About.vue` 的图片处理页。
+- 关键决策：**撤销不用"覆盖 canvas"，用"原图 + 步骤栈重放"**。每一步是 `Step`，撤销 = 删掉最后一步再重跑。这要求 `runPipeline` 是纯函数（当前设计已满足）。
+- 产出：`views/Workbench.vue`、`stores/workspace.ts`、载入/保存/下载
+- 验收：加 5 步、撤销 3 步、再重做，结果与直接跑 5 步一致；切换图片不残留上一步的 Mat。
+
+### M3 schema 驱动的参数面板
+
+- 目标：删掉旧 `Algo.vue` 800 行手写表单。
+- 产出：`OpForm.vue`（`v-for` 渲染 `fields`）、`stores/settings.ts`、localStorage 持久化
+- 关键：**参数默认值只存在于 `OpDef.fields[].def`**，表单读它、运行时读它、持久化也读它。
+- 外部输入（localStorage）要用**严格版合并**：只接受 `fields` 里声明过的键，其余丢弃并 `console.warn`。
+- 验收：勾 4 个算子、改参数、刷新页面配置还在；手改 localStorage 加一个不存在的键不会导致崩溃。
+
+### M4 视频与摄像头
+
+- 产出：`vision/sources.ts`（`FrameSource` 接口：`read(): Mat`、`stop()`）、`views/Video.vue`
+- 必须处理（旧项目的三个病）：
+  1. **每帧 new Mat 不 delete** → 改成常驻 Mat + `finally` 释放
+  2. **rAF 60Hz 跑满** → 限帧（按 `runPipeline` 的实际耗时自适应，或固定 30fps）
+  3. **停流靠 `location.reload()`** → 走 `stop()` 清理轨道与计时器
+- 加内存仪表：页面上常显 `wasm 堆 MB` 与 `每帧耗时 ms`
+- 验收：连续跑 5 分钟，堆稳定、无卡顿；停流后摄像头指示灯灭。
+
+### M5 标定与尺寸测量
+
+- 产出：`vision/measure.ts`、`views/Calibration.vue`
+- **必须修正旧项目的公式错误**：
+
+  ```
+  旧（错）：widthActual = 宽像素数 × 像元尺寸/1000 × 工作距离 / (焦距 × 像元尺寸/1000)
+                       化简后 = 宽像素数 × 工作距离 / 焦距   ← 量纲不是长度
+  新（对）：真实尺寸(mm) = 像素数 × 像元尺寸(mm/px) × 工作距离(mm) / 焦距(mm)
+          验算：681px × 0.005 mm/px × 100 mm / 50 mm = 6.81 mm
+  ```
+
+- 可继承的公式（旧 `camera.vue` 验算过是对的）：视场、景深（前景深 = F·r·(f+s)² / (f² + F·r·(f+s))，后景深分母取减）。
+- 验收：用已知直径的硬币（或标准物）标定，误差 < 5%。
+
+### M6 工程化
+
+- Vitest 单测（内核纯 TS，可直接测）；
+- Web Worker + OffscreenCanvas（把 `vision/` 搬进去，`cv` 在新环境要重新初始化一份 wasm）；
+- `pnpm build` + 预览；README；部署（GitHub Pages / 静态托管）。
+- 验收：`pnpm build` 产物能离线跑；单测全绿。
+
+---
+
+## 7. 核心约定（算子契约）
+
+这五条是整套架构的价值所在，改代码前先对照：
+
+| # | 约定 | 违反的后果 |
+|---|---|---|
+| 1 | `apply(cv, src, p)` **只返回新 Mat，绝不 delete 入参** | 入参属于调用者，删了就野指针 |
+| 2 | 算子在内部临时创建的 Mat，**自己 `finally` 收尾** | 异常路径泄漏 |
+| 3 | `runPipeline` 删它自己产生的中间产物，**最后一个交给调用方** | 调用方必须 `out.delete()` |
+| 4 | 参数默认值**只写在 `OpDef.fields[].def`** | 散落多处必然错位（旧项目实证） |
+| 5 | 算子 id 用**英文**，与 `label` 分离 | 旧项目拿中文名当 key，改文案就断 |
+
+补充：
+
+- 空流水线返回的就是入参本身，**不要 delete**。
+- `pipeline` 出错时会删掉它管的部分，然后 `throw` 继续上抛（不吞异常）。
+- 算子内部临时对象（如转灰度用的 `gray`）不归 pipeline 管。
+
+---
+
+## 8. 从旧项目继承的默认参数
+
+| 算法 | 参数 | 值 | 旧项目位置 |
+|---|---|---|---|
+| 高斯模糊 | kernelsize | 5 | `Algo.vue` `blur.kernelsize` |
+| 二值化 | thres | 125 | `thresholdVal` |
+| Canny | low / high | 50 / 200 | `cannyLowThres` / `cannyHighThres` |
+| 轮廓 | low / high | 120 / 200 | `countoursLowThres` / `countoursHighThres` |
+| 分水岭 | distanceType / maskSize | `DIST_L2` / 3 | `imgdistanceType` / `imgmasksize` |
+| 亮度 | alpha / beta | 1 / 10 | `lightAlpha` / `lightBeta` |
+| 相机模拟 | picCols / picRows | 600 / 400 | `picCols` / `picRows` |
+
+（旧项目的畸变校正内参矩阵、`guangQuan` 等硬编码数值也保留在仓库里，M5 可能用得上。）
+
+---
+
+## 9. 旧项目问题清单（对照表）
+
+| 旧项目的问题 | 新做法 |
+|---|---|
+| `About.vue` 1331 行 / `Algo.vue` 1126 行 | 拆成 vision（算法）+ stores（状态）+ components（展示） |
+| `switch (中文算法名)` 在两个组件里各写一遍 | 算子表，一份实现 |
+| 参数默认值写在 `data()`，读取时错位（`focalLength` 被赋 `workDistance`） | 默认值只在 `fields[].def` |
+| 分水岭/相机模拟参数在 `save()` 里被注释，`message()` 却在读 | 参数与 schema 绑定，不存在"忘了写" |
+| 每帧 `new cv.Mat()` 不释放 | 常驻 Mat + `finally` |
+| 停摄像头 `location.reload()` | `FrameSource.stop()` |
+| `Array.prototype.remove` 猴补丁 | 原生 `filter` |
+| CDN + 全局 script 混用，离线即挂 | 本地 vendor + 依赖锁定 |
+| `app.use(Cookie)`（js-cookie 不是 Vue 插件） | 不用插件式缓存 |
+| 状态整体 dump 到 sessionStorage | Pinia 分离配置/运行时，只持久化配置 |
+| 尺寸测量公式量纲错误 | §6-M5 的修正公式 |
+| `face.xml` 不存在，人脸检测必失败 | M5 之后视需要，用 `opencvjs/haarcascade_frontalface_default.xml` |
+| 1920 基准 rem + 绝对定位布局 | 常规 flex/grid（M2 起） |
+
+---
+
+## 10. 排查手册
+
+### 10.1 Promise 永远 pending（不成功、不失败、无报错）
+
+**症状**：`await getCv()` 之后一行都不执行；页面可能直接卡死（微任务无限循环）。
+
+**元凶**：被 `resolve` 的对象是 **thenable**。OpenCV 的 Emscripten Module 自带 `Module["then"]`，`resolve(module)` 会触发 Promise 的 thenable 展开，而它又把 Module 自己交回来 → 无限展开。
+
+**修法**：
+
+```ts
+delete cv.then        // 落定之前摘掉
+resolve(cv)
+```
+
+**一句话排查**：`typeof window.cv.then === 'function'` → 就是它。
+
+### 10.2 改了代码但页面行为没变
+
+前端最烦的一类问题，和真 bug 长得一样，但没有报错。
+
+先验"现在跑的是什么"：
+
+```js
+import('/src/vision/cv.ts').then(m => console.log(m.getCv.toString()))
+```
+
+若确认是旧代码：关标签页（`Ctrl+W`）重开，或换带参数的 URL（`?t=99`）。`Ctrl+Shift+R` 有时不够。
+
+### 10.3 量 wasm 内存
+
+wasm 的内存**不在 JS 堆里**，`performance.memory` 看不到：
+
+```js
+cv.HEAPU8.buffer.byteLength / 1048576     // 单位 MB
+```
+
+正常约 256MB 且**不随处理次数增长**。增长说明 Mat 漏了。
+
+### 10.4 OpenCV 初始化到底有没有好
+
+```js
+typeof window.cv          // 'object'
+typeof window.cv.Mat      // 'function'
+window.cv.calledRun       // true 表示 runtime 已跑过
+```
+
+`calledRun === true` 但 `Mat` 不存在 → 初始化中止（`ABORT`），换构建或查 Console 的 emscripten 报错。
+
+---
+
+## 11. 常用命令
+
+```powershell
+# 开发
+cd D:\Code\VirtualCamera\VirtualCamera
+pnpm dev                      # http://localhost:5173
+
+# 类型检查 / 构建（M6）
+pnpm vue-tsc --noEmit
+pnpm build
+
+# 提交（英文祈使句，type(scope): subject）
+git add -A
+git commit -m "feat(vision): add operator table and pipeline"
+```
+
+提交规范：
+
+- 格式 `type(scope): subject`，全小写，不加句号，subject ≤ 50 字符
+- 动词用祈使句：`add` / `fix` / `refactor` / `extract` / `simplify` / `guard` / `wire up`
+- 一条提交只做一件事；细节放第二段（`-m` 写两次）
+
+---
+
+## 12. 决策与变更记录
+
+### 决策
+
+| 日期 | 决策 | 理由 |
+|---|---|---|
+| — | 只在 `VirtualCamera/` 子目录建仓库 | `demo02` 是旧项目，不该进版本库；兄弟目录天然隔离 |
+| — | TypeScript | 内核要能被约束和单测；参数的形状必须显式 |
+| — | 砍掉登录/用户/注册/统计/改密 | 旧项目这 5 页全靠已下线服务器（`175.27.215.95:8080`），复现无意义 |
+| — | Pinia 替代 Vuex | 组合式 API 友好，可分区持久化 |
+| — | 算子表（`OpDef`）替代 `switch` | 加算法从改 5 处变成加 1 文件 + 1 行 |
+| — | OpenCV 走 `public/vendor` 静态脚本而非 npm import | 绕开打包器与 wasm 互操作问题，`window.cv` 可诊断 |
+| — | `public/vendor/opencv.js` 进 git | 学习项目优先"clone 即跑"，接受 10MB 仓库体积 |
+
+### 变更记录
+
+| 日期 | 内容 |
+|---|---|
+| — | M0：`cv.ts` + 灰度过冒烟，修掉 thenable 导致的 Promise 永不落定 |
+| — | M1：算子表（gray/blur/threshold/canny）+ `runPipeline` + 自检页 |
+
+---
+
+## 13. 术语速查
+
+| 词 | 含义 |
+|---|---|
+| `Mat` | OpenCV 的矩阵，一张图 / 一个掩码 / 一组坐标都可以是 Mat。**必须手动 `delete`** |
+| `channels()` | 通道数：1 灰度、3 BGR、4 RGBA |
+| `CV_8UC1` | 8 位无符号单通道（0–255 灰度图） |
+| thenable | 有 `then` 方法的对象，会被 Promise 特殊对待 |
+| schema | "描述数据形状的数据"，这里指 `OpField[]`——表单、校验、持久化都从它生成 |
+| 流水线 / pipeline | 一串按顺序执行的算子，前一个的输出是后一个的输入 |
