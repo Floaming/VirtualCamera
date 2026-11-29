@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { getCv } from '../vision/cv'
 import { runPipeline } from '../vision/pipeline'
-import { OPS, defaultParams } from '../vision/ops'
+import { OPS, OPS_BY_ID, defaultParams } from '../vision/ops'
 import type { Step } from '../vision/types'
 import CanvasViewer from '../components/CanvasViewer.vue'
+import OpForm from '../components/OpForm.vue'
 
 const viewer = ref<InstanceType<typeof CanvasViewer> | null>(null)
 const srcCanvas = document.createElement('canvas')
@@ -12,6 +13,9 @@ const steps = ref<Step[]>([])
 const logs = ref<string[]>([])
 const status = ref('载入一张图开始')
 const busy = ref(false)
+const openIdx = ref<number | null>(null)
+
+let queued = false
 
 function openFile(f: File) {
     const url = URL.createObjectURL(f)
@@ -20,7 +24,10 @@ function openFile(f: File) {
         drawSource(img)
         URL.revokeObjectURL(url)
     }
-    img.onerror = () => { status.value = '图片解码失败' }
+    img.onerror = () => {
+        URL.revokeObjectURL(url)
+        status.value = '图片解码失败'
+    }
     img.src = url
 }
 
@@ -37,6 +44,7 @@ function drawSource(img: HTMLImageElement) {
     srcCanvas.getContext('2d')!.drawImage(img, 0, 0)
     steps.value = []
     logs.value = []
+    openIdx.value = null
     viewer.value?.show(srcCanvas)
     status.value = `已载入 ${img.naturalWidth}×${img.naturalHeight}`
 }
@@ -53,12 +61,23 @@ function onDrop(e: DragEvent) {
     if (f) openFile(f)
 }
 
+function labelOf(op: string) {
+    return OPS_BY_ID.get(op)?.label ?? op
+}
+
+function fieldsOf(op: string) {
+    return OPS_BY_ID.get(op)?.fields ?? []
+}
+
 function addOp(id: string) {
     steps.value = [...steps.value, { op: id, params: defaultParams(id) }]
+    openIdx.value = steps.value.length - 1
 }
 
 function removeAt(i: number) {
     steps.value = steps.value.filter((_, k) => k !== i)
+    if (openIdx.value === i) openIdx.value = null
+    else if (openIdx.value !== null && openIdx.value > i) openIdx.value--
 }
 
 function move(i: number, d: number) {
@@ -69,14 +88,32 @@ function move(i: number, d: number) {
     next[i] = next[j]
     next[j] = t
     steps.value = next
+    openIdx.value = j
+}
+
+function setParams(i: number, next: Record<string, any>) {
+    steps.value = steps.value.map((s, k) => (k === i ? { ...s, params: next } : s))
 }
 
 function clearSteps() {
     steps.value = []
+    openIdx.value = null
+}
+
+function backToSource() {
+    if (srcCanvas.width) viewer.value?.show(srcCanvas)
 }
 
 async function run() {
     if (!srcCanvas.width) return
+    if (busy.value) { queued = true; return }
+    if (!steps.value.length) {
+        backToSource()
+        logs.value = []
+        status.value = `原图 ${srcCanvas.width}×${srcCanvas.height}`
+        return
+    }
+
     busy.value = true
     let src: any = null
     try {
@@ -87,19 +124,22 @@ async function run() {
         logs.value = r.logs
         const n = (r.data.contours as unknown[] | undefined)?.length
         status.value = `完成 ${r.ms.toFixed(1)}ms` + (n === undefined ? '' : ` · ${n} 个轮廓`)
-        // 空流水线时 out 就是 src 本身，交给 finally 删
         if (r.out !== src) r.out.delete()
     } catch (e) {
         status.value = '✗ ' + ((e as Error)?.message ?? String(e))
     } finally {
         if (src) src.delete()
         busy.value = false
+        if (queued) { queued = false; void run() }
     }
 }
 
-function backToSource() {
-    if (srcCanvas.width) viewer.value?.show(srcCanvas)
-}
+// 算子链一改就重跑；连点时只保留最后一次
+let timer: number | null = null
+watch(steps, () => {
+    if (timer) clearTimeout(timer)
+    timer = window.setTimeout(() => { timer = null; void run() }, 200)
+}, { deep: true })
 </script>
 
 <template>
@@ -135,13 +175,22 @@ function backToSource() {
             <aside class="panel">
                 <h3>算子链</h3>
                 <ol v-if="steps.length" class="steps">
-                    <li v-for="(s, i) in steps" :key="i">
-                        <span class="stepName">{{ i + 1 }}. {{ s.op }}</span>
-                        <span class="acts">
-                            <button title="上移" @click="move(i, -1)">↑</button>
-                            <button title="下移" @click="move(i, 1)">↓</button>
-                            <button title="删除" @click="removeAt(i)">×</button>
-                        </span>
+                    <li v-for="(s, i) in steps" :key="i" class="step" :class="{ open: openIdx === i }">
+                        <div class="stepHead" @click="openIdx = openIdx === i ? null : i">
+                            <span class="stepName">{{ i + 1 }}. {{ labelOf(s.op) }}</span>
+                            <span class="acts" @click.stop>
+                                <button title="上移" @click="move(i, -1)">↑</button>
+                                <button title="下移" @click="move(i, 1)">↓</button>
+                                <button title="删除" @click="removeAt(i)">×</button>
+                            </span>
+                        </div>
+                        <div v-if="openIdx === i" class="stepBody">
+                            <OpForm
+                                :fields="fieldsOf(s.op)"
+                                :params="s.params ?? {}"
+                                @update="setParams(i, $event)"
+                            />
+                        </div>
                     </li>
                 </ol>
                 <p v-else class="hint">还没有算子。点左边的按钮添加。</p>
@@ -323,14 +372,27 @@ button:disabled {
     gap: 6px;
 }
 
-.steps li {
+.step {
+    border-radius: var(--r-input);
+    background: var(--bg);
+    transition: background var(--t) var(--ease);
+}
+
+.step.open {
+    background: #f0f0f2;
+}
+
+.stepHead {
     display: flex;
     align-items: center;
     justify-content: space-between;
     padding: 8px 12px;
-    border-radius: var(--r-input);
-    background: var(--bg);
     font-size: 13px;
+    cursor: pointer;
+}
+
+.stepBody {
+    padding: 0 12px 12px;
 }
 
 .acts {

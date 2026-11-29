@@ -7,6 +7,7 @@ export interface OpField {
     def: number | boolean | string
     min?: number
     max?: number
+    step?: number
     options?: { value: string; label: string }[]
 }
 
@@ -26,4 +27,3 @@ export interface Ctx {
     data: Record<string, unknown>
     log(msg: string): void
 }
-
