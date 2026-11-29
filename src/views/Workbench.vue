@@ -78,20 +78,21 @@ function clearSteps() {
 async function run() {
     if (!srcCanvas.width) return
     busy.value = true
+    let src: any = null
     try {
         const cv = await getCv()
-        const src = cv.imread(srcCanvas)
+        src = cv.imread(srcCanvas)
         const r = runPipeline(cv, src, steps.value)
         cv.imshow(viewer.value!.el as HTMLCanvasElement, r.out)
         logs.value = r.logs
         const n = (r.data.contours as unknown[] | undefined)?.length
         status.value = `完成 ${r.ms.toFixed(1)}ms` + (n === undefined ? '' : ` · ${n} 个轮廓`)
-        // 空流水线时 out 就是 src 本身，只能删一次
+        // 空流水线时 out 就是 src 本身，交给 finally 删
         if (r.out !== src) r.out.delete()
-        src.delete()
     } catch (e) {
         status.value = '✗ ' + ((e as Error)?.message ?? String(e))
     } finally {
+        if (src) src.delete()
         busy.value = false
     }
 }
