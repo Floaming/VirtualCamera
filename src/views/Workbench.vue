@@ -159,8 +159,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 <template>
     <div class="app">
         <header class="bar">
-            <strong class="brand">VirtualCamera</strong>
-            <span class="dim">图片工作台</span>
             <span class="spacer" />
             <span class="status">{{ status }}</span>
         </header>

@@ -47,6 +47,62 @@ select {
     color: inherit;
 }
 
+html,
+body,
+#app {
+    height: 100%;
+}
+
+.shell {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+}
+
+.nav {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 48px;
+    padding: 0 20px;
+    background: rgba(255, 255, 255, 0.8);
+    backdrop-filter: saturate(180%) blur(20px);
+    border-bottom: 1px solid var(--border);
+    flex: none;
+}
+
+.brand {
+    margin-right: 16px;
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+}
+
+.tab {
+    padding: 6px 12px;
+    border-radius: 999px;
+    color: var(--dim);
+    font-size: 13px;
+    text-decoration: none;
+    transition: background var(--t) var(--ease), color var(--t) var(--ease);
+}
+
+.tab:hover {
+    color: var(--text);
+    background: rgba(0, 0, 0, 0.04);
+}
+
+.tab.router-link-active {
+    color: var(--text);
+    background: #fff;
+    box-shadow: var(--shadow-card);
+}
+
+.page {
+    flex: 1;
+    min-height: 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
     * {
         transition-duration: 0ms !important;
