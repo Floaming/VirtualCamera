@@ -9,7 +9,9 @@ import OpForm from '../components/OpForm.vue'
 import { useHistory } from '../composables/useHistory'
 
 const viewer = ref<InstanceType<typeof CanvasViewer> | null>(null)
+// 新建的 canvas 默认就是 300×150，不能用 width 判断"有没有图"
 const srcCanvas = document.createElement('canvas')
+const hasImage = ref(false)
 const { state: steps, commit, tweak, undo, redo, reset, canUndo, canRedo } = useHistory<Step[]>([])
 const logs = ref<string[]>([])
 const status = ref('载入一张图开始')
@@ -43,6 +45,7 @@ function drawSource(img: HTMLImageElement) {
     srcCanvas.width = img.naturalWidth
     srcCanvas.height = img.naturalHeight
     srcCanvas.getContext('2d')!.drawImage(img, 0, 0)
+    hasImage.value = true
     reset([])
     logs.value = []
     openIdx.value = null
@@ -102,11 +105,11 @@ function clearSteps() {
 }
 
 function backToSource() {
-    if (srcCanvas.width) viewer.value?.show(srcCanvas)
+    if (hasImage.value) viewer.value?.show(srcCanvas)
 }
 
 async function run() {
-    if (!srcCanvas.width) return
+    if (!hasImage.value) return
     if (busy.value) { queued = true; return }
     if (!steps.value.length) {
         backToSource()
@@ -158,69 +161,80 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
 <template>
     <div class="app">
-        <header class="bar">
-            <span class="spacer" />
-            <span class="status">{{ status }}</span>
-        </header>
-
         <div class="body">
-            <aside class="panel" @dragover.prevent @drop.prevent="onDrop">
-                <h3>图像</h3>
-                <label class="file">
-                    载入本地图片
-                    <input type="file" accept="image/*" @change="onPick" />
-                </label>
-                <p class="hint">或把图片拖到这里</p>
-                <button @click="openUrl('/img/pills.jpg')">示例 · 药片</button>
-                <button @click="openUrl('/img/zidane.jpg')">示例 · 人像</button>
+            <section class="stage">
+                <div class="toolbar">
+                    <div class="group">
+                        <label class="file">
+                            <svg class="ico" viewBox="0 0 16 16" aria-hidden="true">
+                                <path
+                                    d="M8 3.2v9.6M3.2 8h9.6"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    stroke-width="1.6"
+                                    stroke-linecap="round"
+                                />
+                            </svg>
+                            载入图片
+                            <input type="file" accept="image/*" @change="onPick" />
+                        </label>
+                        <button @click="openUrl('/img/pills.jpg')">药片</button>
+                        <button @click="openUrl('/img/zidane.jpg')">人像</button>
+                    </div>
 
-                <h3>
-                    算子链
-                    <span class="historyActs">
+                    <div class="group">
+                        <button @click="backToSource">看原图</button>
                         <button title="撤销 Ctrl+Z" :disabled="!canUndo" @click="undo">↶</button>
                         <button title="重做 Ctrl+Shift+Z" :disabled="!canRedo" @click="redo">↷</button>
-                    </span>
-                </h3>
-                <button v-for="o in OPS" :key="o.id" @click="addOp(o.id)">
-                    {{ o.label }}
-                </button>
-            </aside>
-
-            <main class="stageWrap">
-                <CanvasViewer ref="viewer" />
-            </main>
-
-            <aside class="panel">
-                <h3>算子链</h3>
-                <ol v-if="steps.length" class="steps">
-                    <li v-for="(s, i) in steps" :key="i" class="step" :class="{ open: openIdx === i }">
-                        <div class="stepHead" @click="openIdx = openIdx === i ? null : i">
-                            <span class="stepName">{{ i + 1 }}. {{ labelOf(s.op) }}</span>
-                            <span class="acts" @click.stop>
-                                <button title="上移" @click="move(i, -1)">↑</button>
-                                <button title="下移" @click="move(i, 1)">↓</button>
-                                <button title="删除" @click="removeAt(i)">×</button>
-                            </span>
-                        </div>
-                        <div v-if="openIdx === i" class="stepBody">
-                            <OpForm
-                                :fields="fieldsOf(s.op)"
-                                :params="s.params ?? {}"
-                                @update="setParams(i, $event)"
-                            />
-                        </div>
-                    </li>
-                </ol>
-                <p v-else class="hint">还没有算子。点左边的按钮添加。</p>
-
-                <div class="runRow">
-                    <button class="primary" :disabled="busy || !srcCanvas.width" @click="run">运行</button>
-                    <button @click="backToSource">看原图</button>
-                    <button @click="clearSteps">清空</button>
+                        <button title="清除算子链" @click="clearSteps">⌫</button>
+                    </div>
                 </div>
 
-                <h3>日志</h3>
-                <pre class="log">{{ logs.join('\n') || '—' }}</pre>
+                <div class="canvasBox" @dragover.prevent @drop.prevent="onDrop">
+                    <CanvasViewer ref="viewer" />
+                </div>
+            </section>
+
+                        <aside class="panel">
+                <div class="panelScroll">
+                    <h3>算子链</h3>
+
+                    <ol v-if="steps.length" class="steps">
+                        <li v-for="(s, i) in steps" :key="i" class="step" :class="{ open: openIdx === i }">
+                            <div class="stepHead" @click="openIdx = openIdx === i ? null : i">
+                                <span class="stepName">{{ i + 1 }}. {{ labelOf(s.op) }}</span>
+                                <span class="acts" @click.stop>
+                                    <button title="上移" @click="move(i, -1)">↑</button>
+                                    <button title="下移" @click="move(i, 1)">↓</button>
+                                    <button title="删除" @click="removeAt(i)">×</button>
+                                </span>
+                            </div>
+                            <div v-if="openIdx === i" class="stepBody">
+                                <OpForm
+                                    :fields="fieldsOf(s.op)"
+                                    :params="s.params ?? {}"
+                                    @update="setParams(i, $event)"
+                                />
+                            </div>
+                        </li>
+                    </ol>
+                    <p v-else class="hint">还没有算子。从下面挑一个添加。</p>
+
+                    <h3>添加算子</h3>
+                    <div class="opGrid">
+                        <button v-for="o in OPS" :key="o.id" @click="addOp(o.id)">{{ o.label }}</button>
+                    </div>
+
+                    <h3>日志</h3>
+                    <pre class="log">{{ logs.join('\n') || '—' }}</pre>
+                </div>
+
+                <div class="footer">
+                    <span class="status" :class="{ error: status.startsWith('✗') }">{{ status }}</span>
+                    <div class="runRow">
+                        <button class="primary" :disabled="busy || !hasImage" @click="run">运行</button>
+                    </div>
+                </div>
             </aside>
         </div>
     </div>
@@ -233,45 +247,46 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     height: 100%;
 }
 
-.bar {
+.stage {
     display: flex;
-    align-items: center;
-    gap: 10px;
-    height: 48px;
-    padding: 0 20px;
-    background: rgba(255, 255, 255, 0.8);
-    backdrop-filter: saturate(180%) blur(20px);
-    border-bottom: 1px solid var(--border);
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+    min-height: 0;
 }
 
-.brand {
-    font-size: 14px;
-    font-weight: 600;
-    letter-spacing: -0.01em;
-}
-
-.dim {
-    color: var(--dim);
-    font-size: 12px;
-}
-
-.spacer {
+.canvasBox {
+    display: flex;
     flex: 1;
+    min-height: 0;
+}
+
+.canvasBox > * {
+    flex: 1;
+    min-width: 0;
 }
 
 .status {
-    font-size: 12px;
     color: var(--dim);
+    font-size: 12px;
     font-variant-numeric: tabular-nums;
+    line-height: 1.5;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.status.error {
+    color: var(--danger);
 }
 
 .body {
     display: grid;
-    grid-template-columns: 240px 1fr 320px;
-    gap: 12px;
+    grid-template-columns: 1fr 340px;
+    gap: 16px;
     flex: 1;
     min-height: 0;
-    padding: 12px;
+    padding: 16px;
 }
 
 .panel {
@@ -279,10 +294,19 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     flex-direction: column;
     gap: 6px;
     padding: 20px;
-    overflow-y: auto;
+    overflow: hidden;              /* 改成 hidden，滚动交给内层 */
     background: var(--panel);
     border-radius: var(--r-card);
     box-shadow: var(--shadow-card);
+}
+
+.panelScroll {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    overflow-y: auto;
 }
 
 .panel h3 {
@@ -294,20 +318,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
 .panel h3:first-child {
     margin-top: 0;
-}
-
-.stageWrap {
-    display: flex;
-    min-width: 0;
-    padding: 12px;
-    background: var(--panel);
-    border-radius: var(--r-card);
-    box-shadow: var(--shadow-card);
-}
-
-.stageWrap > * {
-    flex: 1;
-    min-width: 0;
 }
 
 button {
@@ -436,16 +446,15 @@ button:disabled {
 
 .runRow {
     display: flex;
-    gap: 6px;
-    margin-top: 10px;
+    gap: 8px;
 }
 
-.runRow button:not(.primary) {
+.runRow button {
+    flex: 1;
     text-align: center;
 }
 
 .log {
-    flex: 1;
     min-height: 120px;
     margin: 0;
     padding: 12px;
@@ -458,24 +467,86 @@ button:disabled {
     white-space: pre-wrap;
 }
 
-.historyActs {
-    float: right;
-    display: inline-flex;
-    gap: 4px;
+/* ---- 画布上方工具条：左右两组 ---- */
+.toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex: none;
 }
 
-.historyActs button {
-    height: 22px;
-    min-width: 26px;
-    padding: 0 6px;
-    font-size: 12px;
-    line-height: 1;
-    border-color: transparent;
+.group {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 3px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-pill);
+    background: var(--panel);
+    box-shadow: var(--shadow-card);
+}
+
+.toolbar button,
+.toolbar .file {
+    height: 28px;
+    padding: 0 12px;
+    border: none;
+    border-radius: 999px;
     background: transparent;
+    color: var(--text);
+    font-size: 12.5px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    transition: background var(--t) var(--ease);
 }
 
-.historyActs button:hover:not(:disabled) {
-    border-color: var(--border);
-    background: #fff;
+.toolbar button:hover,
+.toolbar .file:hover {
+    background: rgba(0, 0, 0, 0.05);
+    border-color: transparent;
+    box-shadow: none;
+    transform: none;
+}
+
+.toolbar .ico {
+    width: 13px;
+    height: 13px;
+    flex: none;
+}
+
+/* 载入图片：浅蓝底，和两个示例按钮区分开 */
+.toolbar .file {
+    background: rgba(0, 113, 227, 0.1);
+    color: var(--accent);
+}
+
+.toolbar .file:hover {
+    background: rgba(0, 113, 227, 0.16);
+}
+
+/* 右列底部：状态 + 运行 */
+.footer {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    flex: none;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+}
+
+/* ---- 右栏：算子按钮两列 ---- */
+.opGrid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+
+.opGrid button {
+    text-align: center;
 }
 </style>
