@@ -1,15 +1,16 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { getCv } from '../vision/cv'
 import { runPipeline } from '../vision/pipeline'
 import { OPS, OPS_BY_ID, defaultParams } from '../vision/ops'
 import type { Step } from '../vision/types'
 import CanvasViewer from '../components/CanvasViewer.vue'
 import OpForm from '../components/OpForm.vue'
+import { useHistory } from '../composables/useHistory'
 
 const viewer = ref<InstanceType<typeof CanvasViewer> | null>(null)
 const srcCanvas = document.createElement('canvas')
-const steps = ref<Step[]>([])
+const { state: steps, commit, tweak, undo, redo, reset, canUndo, canRedo } = useHistory<Step[]>([])
 const logs = ref<string[]>([])
 const status = ref('载入一张图开始')
 const busy = ref(false)
@@ -42,7 +43,7 @@ function drawSource(img: HTMLImageElement) {
     srcCanvas.width = img.naturalWidth
     srcCanvas.height = img.naturalHeight
     srcCanvas.getContext('2d')!.drawImage(img, 0, 0)
-    steps.value = []
+    reset([])
     logs.value = []
     openIdx.value = null
     viewer.value?.show(srcCanvas)
@@ -70,12 +71,12 @@ function fieldsOf(op: string) {
 }
 
 function addOp(id: string) {
-    steps.value = [...steps.value, { op: id, params: defaultParams(id) }]
+    commit([...steps.value, { op: id, params: defaultParams(id) }])
     openIdx.value = steps.value.length - 1
 }
 
 function removeAt(i: number) {
-    steps.value = steps.value.filter((_, k) => k !== i)
+        commit(steps.value.filter((_, k) => k !== i))
     if (openIdx.value === i) openIdx.value = null
     else if (openIdx.value !== null && openIdx.value > i) openIdx.value--
 }
@@ -87,16 +88,16 @@ function move(i: number, d: number) {
     const t = next[i]
     next[i] = next[j]
     next[j] = t
-    steps.value = next
+    commit(next)
     openIdx.value = j
 }
 
 function setParams(i: number, next: Record<string, any>) {
-    steps.value = steps.value.map((s, k) => (k === i ? { ...s, params: next } : s))
+    tweak(steps.value.map((s, k) => (k === i ? { ...s, params: next } : s)))
 }
 
 function clearSteps() {
-    steps.value = []
+    commit([])
     openIdx.value = null
 }
 
@@ -140,6 +141,19 @@ watch(steps, () => {
     if (timer) clearTimeout(timer)
     timer = window.setTimeout(() => { timer = null; void run() }, 200)
 }, { deep: true })
+
+// 输入框里的 Ctrl+Z 归浏览器（撤销文字），不进历史
+function onKey(e: KeyboardEvent) {
+    if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z') return
+    const t = e.target as HTMLElement | null
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return
+    e.preventDefault()
+    if (e.shiftKey) redo()
+    else undo()
+}
+
+onMounted(() => window.addEventListener('keydown', onKey))
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 </script>
 
 <template>
@@ -162,7 +176,13 @@ watch(steps, () => {
                 <button @click="openUrl('/img/pills.jpg')">示例 · 药片</button>
                 <button @click="openUrl('/img/zidane.jpg')">示例 · 人像</button>
 
-                <h3>算子</h3>
+                <h3>
+                    算子链
+                    <span class="historyActs">
+                        <button title="撤销 Ctrl+Z" :disabled="!canUndo" @click="undo">↶</button>
+                        <button title="重做 Ctrl+Shift+Z" :disabled="!canRedo" @click="redo">↷</button>
+                    </span>
+                </h3>
                 <button v-for="o in OPS" :key="o.id" @click="addOp(o.id)">
                     {{ o.label }}
                 </button>
@@ -438,5 +458,26 @@ button:disabled {
     line-height: 1.6;
     color: #3a3a3c;
     white-space: pre-wrap;
+}
+
+.historyActs {
+    float: right;
+    display: inline-flex;
+    gap: 4px;
+}
+
+.historyActs button {
+    height: 22px;
+    min-width: 26px;
+    padding: 0 6px;
+    font-size: 12px;
+    line-height: 1;
+    border-color: transparent;
+    background: transparent;
+}
+
+.historyActs button:hover:not(:disabled) {
+    border-color: var(--border);
+    background: #fff;
 }
 </style>
