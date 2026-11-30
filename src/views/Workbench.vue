@@ -11,6 +11,7 @@ import { boxToMm, deviation, fromReference, minFeature, pixelDistance } from '..
 import type { ContourInfo } from '../vision/ops/contours'
 import { camera } from '../stores/camera'
 import { mmPerPixel } from '../vision/camera'
+import { sanitizeSteps, serializeSteps } from '../vision/steps'
 
 const viewer = ref<InstanceType<typeof CanvasViewer> | null>(null)
 // 新建的 canvas 默认就是 300×150，不能用 width 判断"有没有图"
@@ -149,6 +150,93 @@ function drawMarks(ctx: CanvasRenderingContext2D) {
 
 let queued = false
 
+// ---- 会话持久化：算子链 + 比例尺 + 上一张图 ----
+const CHAIN_KEY = 'virtualcamera.chain.v1'
+const IMAGE_KEY = 'virtualcamera.image.v1'
+
+// 恢复过程中不要回写，否则空状态会把存档覆盖掉
+let storing = false
+
+function saveChain() {
+    if (!storing) return
+    try {
+        localStorage.setItem(
+            CHAIN_KEY,
+            JSON.stringify({
+                steps: serializeSteps(steps.value),
+                scaleSrc: scaleSrc.value,
+                manualMm: manualMm.value,
+                calibMm: calibMm.value,
+            }),
+        )
+    } catch {
+        // 配额满 / 隐私模式：静默降级，不影响本次使用
+    }
+}
+
+// 原图单独存一个 key：体积大，只在换图时写一次
+// 优先 PNG（无损，测量不受影响）；太大才退 JPEG，仍然超限就放弃存图
+function saveImage() {
+    if (!storing) return
+    const fits = (url: string) => url.length <= 3_500_000
+    try {
+        let url = srcCanvas.toDataURL('image/png')
+        if (!fits(url)) {
+            url = srcCanvas.toDataURL('image/jpeg', 0.92)
+            if (!fits(url)) {
+                localStorage.removeItem(IMAGE_KEY)
+                return
+            }
+        }
+        localStorage.setItem(IMAGE_KEY, url)
+    } catch {
+        try {
+            localStorage.removeItem(IMAGE_KEY)
+        } catch {
+            /* 同上 */
+        }
+    }
+}
+
+function restoreSession() {
+    try {
+        const raw = localStorage.getItem(CHAIN_KEY)
+        if (raw) {
+            const p = JSON.parse(raw) as Record<string, unknown>
+            const saved = sanitizeSteps(p?.steps)
+            if (p?.scaleSrc === 'spec' || p?.scaleSrc === 'calib' || p?.scaleSrc === 'manual') {
+                scaleSrc.value = p.scaleSrc
+            }
+            if (typeof p?.manualMm === 'number' && Number.isFinite(p.manualMm) && p.manualMm > 0) {
+                manualMm.value = p.manualMm
+            }
+            if (typeof p?.calibMm === 'number' && Number.isFinite(p.calibMm) && p.calibMm > 0) {
+                calibMm.value = p.calibMm
+            }
+            if (saved.length) reset(saved)
+        }
+    } catch {
+        // 存档损坏就当没有
+    } finally {
+        storing = true
+    }
+
+    try {
+        const img = localStorage.getItem(IMAGE_KEY)
+        if (img) {
+            const el = new Image()
+            el.onload = () => {
+                drawSource(el, true)
+                status.value = '已恢复上次会话'
+            }
+            el.onerror = () => localStorage.removeItem(IMAGE_KEY)
+            el.src = img
+        }
+    } catch {
+        /* 读不出来就算了 */
+    }
+}
+
 function openFile(f: File) {
     const url = URL.createObjectURL(f)
     const img = new Image()
@@ -170,17 +258,20 @@ function openUrl(url: string) {
     img.src = url
 }
 
-function drawSource(img: HTMLImageElement) {
+function drawSource(img: HTMLImageElement, keepChain = false) {
     srcCanvas.width = img.naturalWidth
     srcCanvas.height = img.naturalHeight
     srcCanvas.getContext('2d')!.drawImage(img, 0, 0)
     hasImage.value = true
-    reset([])
-    logs.value = []
-    contours.value = []
-    openIdx.value = null
+    if (!keepChain) {
+        reset([])
+        logs.value = []
+        contours.value = []
+        openIdx.value = null
+    }
     viewer.value?.show(srcCanvas)
     status.value = `已载入 ${img.naturalWidth}×${img.naturalHeight}`
+    saveImage()
 }
 
 function onPick(e: Event) {
@@ -283,6 +374,17 @@ watch(steps, () => {
 // 标定点一变就重画覆盖层
 watch([pickA, pickB, picking], () => viewer.value?.setMarks(drawMarks), { deep: true })
 
+// 链或比例尺一改就存；400ms 防抖，避开连续输入
+let saveTimer: number | null = null
+function scheduleSave() {
+    if (saveTimer) clearTimeout(saveTimer)
+    saveTimer = window.setTimeout(() => {
+        saveTimer = null
+        saveChain()
+    }, 400)
+}
+watch([steps, scaleSrc, manualMm, calibMm], scheduleSave, { deep: true })
+
 // 输入框里的 Ctrl+Z 归浏览器（撤销文字），不进历史
 function onKey(e: KeyboardEvent) {
     if (e.key === 'Escape' && picking.value) { cancelPick(); return }
@@ -297,6 +399,7 @@ function onKey(e: KeyboardEvent) {
 onMounted(() => {
     window.addEventListener('keydown', onKey)
     viewer.value?.setMarks(drawMarks)
+    restoreSession()
 })
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 </script>
