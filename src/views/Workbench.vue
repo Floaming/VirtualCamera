@@ -25,6 +25,9 @@ const contours = ref<ContourInfo[]>([])
 // 手填比例尺；M5c 会换成"点击两点标定"
 const mmPerPx = ref(0.2083)
 
+// 测量面板只在链里有轮廓检测时才有意义
+const hasContours = computed(() => steps.value.some((s) => s.op === 'contours'))
+
 const minMm = computed(() => (mmPerPx.value > 0 ? minFeature({ mmPerPixel: mmPerPx.value, source: 'manual' }) : 0))
 
 const rows = computed(() => {
@@ -307,6 +310,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
             </section>
 
             <aside class="panel">
+                <h3 class="fixedHead">添加算子</h3>
+                <div class="opGrid">
+                    <button v-for="o in OPS" :key="o.id" @click="addOp(o.id)">{{ o.label }}</button>
+                </div>
+
                 <div class="panelScroll">
                     <h3>算子链</h3>
 
@@ -329,62 +337,64 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
                             </div>
                         </li>
                     </ol>
-                    <p v-else class="hint">还没有算子。从下面挑一个添加。</p>
+                    <p v-else class="hint">还没有算子。从上面挑一个添加。</p>
 
-                    <h3>添加算子</h3>
-                    <div class="opGrid">
-                        <button v-for="o in OPS" :key="o.id" @click="addOp(o.id)">{{ o.label }}</button>
+                    <div v-if="hasContours" class="measure">
+                        <h3>测量</h3>
+
+                        <div class="scale">
+                            <span>每像素</span>
+                            <input v-model.number="mmPerPx" type="number" min="0" step="0.0001" />
+                            <em>mm</em>
+                            <button class="mini" :class="{ on: picking }" @click="picking ? cancelPick() : startPick()">
+                                {{ picking ? '取消' : '标定' }}
+                            </button>
+                        </div>
+
+                        <div v-if="picking" class="pick">
+                            <p class="hint">
+                                {{ !pickA ? '在图上点两个点，框住一个已知长度的物体' : !pickB ? '再点第二个点' : '两点已选好' }}
+                            </p>
+                            <div class="scale">
+                                <span>实际长度</span>
+                                <input v-model.number="realMm" type="number" min="0" step="0.01" />
+                                <em>mm</em>
+                            </div>
+                            <p v-if="pickLen" class="hint">
+                                像素长 {{ pickLen.toFixed(0) }} px
+                                <template v-if="picked">
+                                    <br />
+                                    → {{ picked.mmPerPixel.toFixed(4) }} mm/px，与当前值差 {{ (pickDev * 100).toFixed(1) }}%
+                                </template>
+                            </p>
+                            <p v-else-if="pickB" class="hint danger">两点太近，请重新点</p>
+                            <button class="primary" :disabled="!picked" @click="applyPick">应用这个比例尺</button>
+                        </div>
+
+                        <table v-if="rows.length" class="meas">
+                            <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th>宽 mm</th>
+                                    <th>高 mm</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr v-for="r in rows" :key="r.n">
+                                    <td>{{ r.n }}</td>
+                                    <td>{{ r.w }}</td>
+                                    <td>{{ r.h }}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        <p v-else class="hint">加「二值化」跑出轮廓后，这里按上面的比例尺换算尺寸。</p>
+                        <p v-if="minMm" class="hint">这套比例尺下最小可测 ≈ {{ minMm.toFixed(2) }} mm</p>
                     </div>
+                </div>
 
+                <div class="logBlock">
                     <h3>日志</h3>
                     <pre class="log">{{ logs.join('\n') || '—' }}</pre>
-
-                    <div class="scale">
-                        <span>每像素</span>
-                        <input v-model.number="mmPerPx" type="number" min="0" step="0.0001" />
-                        <em>mm</em>
-                        <button class="mini" :class="{ on: picking }" @click="picking ? cancelPick() : startPick()">
-                            {{ picking ? '取消' : '标定' }}
-                        </button>
-                    </div>
-
-                    <div v-if="picking" class="pick">
-                        <p class="hint">
-                            {{ !pickA ? '在图上点两个点，框住一个已知长度的物体' : !pickB ? '再点第二个点' : '两点已选好' }}
-                        </p>
-                        <div class="scale">
-                            <span>实际长度</span>
-                            <input v-model.number="realMm" type="number" min="0" step="0.01" />
-                            <em>mm</em>
-                        </div>
-                        <p v-if="pickLen" class="hint">
-                            像素长 {{ pickLen.toFixed(0) }} px
-                            <template v-if="picked">
-                                <br />
-                                → {{ picked.mmPerPixel.toFixed(4) }} mm/px，与当前值差 {{ (pickDev * 100).toFixed(1) }}%
-                            </template>
-                        </p>
-                        <p v-else-if="pickB" class="hint danger">两点太近，请重新点</p>
-                        <button class="primary" :disabled="!picked" @click="applyPick">应用这个比例尺</button>
-                    </div>
-                    <table v-if="rows.length" class="meas">
-                        <thead>
-                            <tr>
-                                <th>#</th>
-                                <th>宽 mm</th>
-                                <th>高 mm</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr v-for="r in rows" :key="r.n">
-                                <td>{{ r.n }}</td>
-                                <td>{{ r.w }}</td>
-                                <td>{{ r.h }}</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                    <p v-else class="hint">加上「二值化」和「轮廓检测」跑出结果后，这里按上面的比例尺换算尺寸。</p>
-                    <p v-if="minMm" class="hint">这套比例尺下最小可测 ≈ {{ minMm.toFixed(2) }} mm</p>
                 </div>
 
                 <div class="footer">
@@ -613,7 +623,8 @@ button:disabled {
 }
 
 .log {
-    min-height: 120px;
+    min-height: 0;
+    max-height: 116px;
     margin: 0;
     padding: 12px;
     overflow: auto;
@@ -698,14 +709,38 @@ button:disabled {
 }
 
 /* ---- 右栏：算子按钮两列 ---- */
+/* 顶部算子区固定，不参与滚动 */
+.fixedHead {
+    margin-top: 0;
+    flex: none;
+}
+
 .opGrid {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    flex: none;
 }
 
 .opGrid button {
     text-align: center;
+    padding: 0 8px;
+    font-size: 12px;
+    background: #f0f0f2;
+    border-color: transparent;
+    box-shadow: none;
+}
+
+.opGrid button:hover:not(:disabled) {
+    background: #e6e6e9;
+    border-color: transparent;
+    box-shadow: none;
+}
+
+/* 日志常驻右栏底部，只有上部内容滚动 */
+.logBlock {
+    flex: none;
+    margin-top: 8px;
 }
 
 /* ---- 测量结果 ---- */
