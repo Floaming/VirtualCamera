@@ -6,7 +6,7 @@ import { mmPerPixel as mmPerPx, type CameraSpec } from './camera'
  */
 export interface Scale {
     mmPerPixel: number
-    source: 'spec' | 'reference'
+    source: 'spec' | 'reference' | 'manual'
 }
 
 /** 由相机参数推算 */

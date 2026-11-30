@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { getCv } from '../vision/cv'
 import { runPipeline } from '../vision/pipeline'
 import { OPS, OPS_BY_ID, defaultParams } from '../vision/ops'
@@ -7,6 +7,8 @@ import type { Step } from '../vision/types'
 import CanvasViewer from '../components/CanvasViewer.vue'
 import OpForm from '../components/OpForm.vue'
 import { useHistory } from '../composables/useHistory'
+import { boxToMm, minFeature } from '../vision/measure'
+import type { ContourInfo } from '../vision/ops/contours'
 
 const viewer = ref<InstanceType<typeof CanvasViewer> | null>(null)
 // 新建的 canvas 默认就是 300×150，不能用 width 判断"有没有图"
@@ -17,6 +19,21 @@ const logs = ref<string[]>([])
 const status = ref('载入一张图开始')
 const busy = ref(false)
 const openIdx = ref<number | null>(null)
+
+const contours = ref<ContourInfo[]>([])
+// 手填比例尺；M5c 会换成"点击两点标定"
+const mmPerPx = ref(0.2083)
+
+const minMm = computed(() => (mmPerPx.value > 0 ? minFeature({ mmPerPixel: mmPerPx.value, source: 'manual' }) : 0))
+
+const rows = computed(() => {
+    if (!contours.value.length || !(mmPerPx.value > 0)) return []
+    const s = { mmPerPixel: mmPerPx.value, source: 'manual' as const }
+    return contours.value.map((c, i) => {
+        const m = boxToMm({ width: c.w, height: c.h }, s)
+        return { n: i + 1, w: m.width.toFixed(2), h: m.height.toFixed(2) }
+    })
+})
 
 let queued = false
 
@@ -48,6 +65,7 @@ function drawSource(img: HTMLImageElement) {
     hasImage.value = true
     reset([])
     logs.value = []
+    contours.value = []
     openIdx.value = null
     viewer.value?.show(srcCanvas)
     status.value = `已载入 ${img.naturalWidth}×${img.naturalHeight}`
@@ -114,6 +132,7 @@ async function run() {
     if (!steps.value.length) {
         backToSource()
         logs.value = []
+        contours.value = []
         status.value = `原图 ${srcCanvas.width}×${srcCanvas.height}`
         return
     }
@@ -126,10 +145,13 @@ async function run() {
         const r = runPipeline(cv, src, steps.value)
         cv.imshow(viewer.value!.el as HTMLCanvasElement, r.out)
         logs.value = r.logs
-        const n = (r.data.contours as unknown[] | undefined)?.length
+        const cs = r.data.contours as ContourInfo[] | undefined
+        contours.value = cs ?? []
+        const n = cs?.length
         status.value = `完成 ${r.ms.toFixed(1)}ms` + (n === undefined ? '' : ` · ${n} 个轮廓`)
         if (r.out !== src) r.out.delete()
     } catch (e) {
+        contours.value = []
         status.value = '✗ ' + ((e as Error)?.message ?? String(e))
     } finally {
         if (src) src.delete()
@@ -195,7 +217,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
                 </div>
             </section>
 
-                        <aside class="panel">
+            <aside class="panel">
                 <div class="panelScroll">
                     <h3>算子链</h3>
 
@@ -227,6 +249,31 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
                     <h3>日志</h3>
                     <pre class="log">{{ logs.join('\n') || '—' }}</pre>
+
+                    <h3>测量结果</h3>
+                    <div class="scale">
+                        <span>每像素</span>
+                        <input v-model.number="mmPerPx" type="number" min="0" step="0.0001" />
+                        <em>mm</em>
+                    </div>
+                    <table v-if="rows.length" class="meas">
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>宽 mm</th>
+                                <th>高 mm</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="r in rows" :key="r.n">
+                                <td>{{ r.n }}</td>
+                                <td>{{ r.w }}</td>
+                                <td>{{ r.h }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <p v-else class="hint">加上「二值化」和「轮廓检测」跑出结果后，这里按上面的比例尺换算尺寸。</p>
+                    <p v-if="minMm" class="hint">这套比例尺下最小可测 ≈ {{ minMm.toFixed(2) }} mm</p>
                 </div>
 
                 <div class="footer">
@@ -548,5 +595,50 @@ button:disabled {
 
 .opGrid button {
     text-align: center;
+}
+
+/* ---- 测量结果 ---- */
+.scale {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+}
+
+.scale input {
+    width: 92px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.scale em {
+    font-style: normal;
+    font-size: 12px;
+    color: var(--dim);
+}
+
+.meas {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+
+.meas th {
+    padding: 4px 6px;
+    font-weight: 500;
+    color: var(--dim);
+    text-align: right;
+}
+
+.meas th:first-child,
+.meas td:first-child {
+    text-align: left;
+}
+
+.meas td {
+    padding: 4px 6px;
+    text-align: right;
+    border-top: 1px solid var(--border);
 }
 </style>
