@@ -19,14 +19,12 @@ function make(id: 'erode' | 'dilate', label: string): OpDef {
         id,
         label,
         fields: [
-            { key: 'k', label: '核大小', type: 'number', def: 3, min: 1, max: 31, step: 2 },
-            { key: 'iter', label: '次数', type: 'number', def: 1, min: 1, max: 5 },
+            { key: 'k', label: '核大小', type: 'number', def: 3, min: 1, max: 31, step: 2, slider: true },
             { key: 'shape', label: '核形状', type: 'select', def: 'rect', options: SHAPES },
         ],
         apply(cv, src, p) {
             const k = Math.floor(Number(p.k))
             if (!(k >= 1) || k % 2 === 0) throw new Error('形态学核必须是正奇数')
-            const iter = Math.min(5, Math.max(1, Math.floor(Number(p.iter))))
 
             const g = ensureGray(cv, src)
             const kernel = cv.getStructuringElement(
@@ -35,8 +33,8 @@ function make(id: 'erode' | 'dilate', label: string): OpDef {
             )
             const dst = new cv.Mat()
             try {
-                // anchor(-1,-1) = 核中心；10/11 次形态学运算对二值图仍然只产出 0 / 255
-                cv[id](g.mat, dst, kernel, new cv.Point(-1, -1), iter)
+                // anchor(-1,-1) = 核中心；二值图上只产出 0 / 255
+                cv[id](g.mat, dst, kernel, new cv.Point(-1, -1))
                 return dst
             } catch (e) {
                 dst.delete()

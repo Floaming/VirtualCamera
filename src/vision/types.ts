@@ -8,6 +8,8 @@ export interface OpField {
     min?: number
     max?: number
     step?: number
+    /** 数值用滑动条呈现（需要 min/max）；范围很宽的参数不要开 */
+    slider?: boolean
     options?: { value: string; label: string }[]
 }
 

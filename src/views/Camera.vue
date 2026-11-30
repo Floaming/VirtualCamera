@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, toRef } from 'vue'
-import { computeMetrics, mmPerPixel, type CameraSpec } from '../vision/camera'
+import { computeMetrics, mmPerPixel } from '../vision/camera'
 import { camera } from '../stores/camera'
 
 const FIELDS = [

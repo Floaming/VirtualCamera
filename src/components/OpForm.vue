@@ -38,8 +38,30 @@ function onSelect(f: OpField, e: Event) {
         <div v-for="f in fields" :key="f.key" class="field">
             <label :for="f.key">{{ f.label }}</label>
 
+            <div v-if="f.type === 'number' && f.slider" class="numWrap">
+                <input
+                    class="range"
+                    type="range"
+                    :min="f.min ?? 0"
+                    :max="f.max ?? 100"
+                    :step="f.step ?? 1"
+                    :value="params[f.key]"
+                    @input="onNumber(f, $event)"
+                />
+                <input
+                    :id="f.key"
+                    class="num"
+                    type="number"
+                    :min="f.min"
+                    :max="f.max"
+                    :step="f.step ?? 1"
+                    :value="params[f.key]"
+                    @input="onNumber(f, $event)"
+                />
+            </div>
+
             <input
-                v-if="f.type === 'number'"
+                v-else-if="f.type === 'number'"
                 :id="f.key"
                 type="number"
                 :min="f.min"
@@ -96,6 +118,41 @@ select {
     font-size: 12px;
     font-variant-numeric: tabular-nums;
     transition: border-color var(--t) var(--ease), box-shadow var(--t) var(--ease);
+}
+
+/* 滑动条 + 数字框：拖动和手输改的是同一个值 */
+.numWrap {
+    display: grid;
+    grid-template-columns: 1fr 62px;
+    align-items: center;
+    gap: 8px;
+}
+
+input[type='range'] {
+    width: 100%;
+    height: 28px;
+    margin: 0;
+    accent-color: var(--accent);
+    cursor: pointer;
+}
+
+/* 滑块不画焦点环：滑块位置本身就是反馈，蓝框反而抢眼 */
+input[type='range']:focus,
+input[type='range']:focus-visible {
+    outline: none;
+    box-shadow: none;
+}
+
+/* 数字框去掉上下箭头，省出宽度给数值本身 */
+input[type='number'].num {
+    appearance: textfield;
+    -moz-appearance: textfield;
+}
+
+input[type='number'].num::-webkit-outer-spin-button,
+input[type='number'].num::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
 }
 
 input[type='number']:focus,
