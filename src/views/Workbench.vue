@@ -9,6 +9,8 @@ import OpForm from '../components/OpForm.vue'
 import { useHistory } from '../composables/useHistory'
 import { boxToMm, deviation, fromReference, minFeature, pixelDistance } from '../vision/measure'
 import type { ContourInfo } from '../vision/ops/contours'
+import { camera } from '../stores/camera'
+import { mmPerPixel } from '../vision/camera'
 
 const viewer = ref<InstanceType<typeof CanvasViewer> | null>(null)
 // 新建的 canvas 默认就是 300×150，不能用 width 判断"有没有图"
@@ -22,8 +24,33 @@ const busy = ref(false)
 const openIdx = ref<number | null>(null)
 
 const contours = ref<ContourInfo[]>([])
-// 手填比例尺；M5c 会换成"点击两点标定"
-const mmPerPx = ref(0.2083)
+
+// 比例尺三个来源：相机参数算出来的、两点标定得到的、手填的
+const manualMm = ref(0.2083)
+const calibMm = ref(0)
+const scaleSrc = ref<'spec' | 'calib' | 'manual'>('spec')
+
+const specMm = computed(() => {
+    const s = camera.spec
+    const ok =
+        Object.values(s).every((v) => typeof v === 'number' && Number.isFinite(v) && v > 0) &&
+        camera.distance > 0
+    return ok ? mmPerPixel(s, camera.distance) : 0
+})
+
+const mmPerPx = computed(() => {
+    if (scaleSrc.value === 'spec') return specMm.value
+    if (scaleSrc.value === 'calib') return calibMm.value
+    return manualMm.value
+})
+
+const scaleNote = computed(() => {
+    if (scaleSrc.value === 'spec') {
+        return `来自相机参数页：f=${camera.spec.focalLength}mm，距离 ${camera.distance}mm`
+    }
+    if (scaleSrc.value === 'calib') return '来自两点标定'
+    return '手动填写'
+})
 
 // 测量面板只在链里有轮廓检测时才有意义
 const hasContours = computed(() => steps.value.some((s) => s.op === 'contours'))
@@ -87,9 +114,10 @@ function onPoint(p: { x: number; y: number }) {
 
 function applyPick() {
     if (!picked.value) return
-    mmPerPx.value = picked.value.mmPerPixel
+    calibMm.value = picked.value.mmPerPixel
+    scaleSrc.value = 'calib'
     cancelPick()
-    status.value = `比例尺已标定：${mmPerPx.value.toFixed(4)} mm/px`
+    status.value = `比例尺已标定：${calibMm.value.toFixed(4)} mm/px`
 }
 
 // 覆盖层：帧一换就要重画，交给 CanvasViewer 在每次 show 后调用
@@ -342,14 +370,45 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
                     <div v-if="hasContours" class="measure">
                         <h3>测量</h3>
 
-                        <div class="scale">
-                            <span>每像素</span>
-                            <input v-model.number="mmPerPx" type="number" min="0" step="0.0001" />
-                            <em>mm</em>
+                        <div class="scaleRow">
+                            <span>比例尺</span>
+                            <b class="mmVal">{{ mmPerPx > 0 ? mmPerPx.toFixed(4) : '—' }}</b>
+                            <em>mm/px</em>
+                        </div>
+
+                        <div class="scaleRow">
+                            <button
+                                class="chip"
+                                :class="{ on: scaleSrc === 'spec' }"
+                                :disabled="!specMm"
+                                title="由相机参数页的镜头与距离算出"
+                                @click="scaleSrc = 'spec'"
+                            >
+                                计算
+                            </button>
+                            <button
+                                class="chip"
+                                :class="{ on: scaleSrc === 'calib' }"
+                                :disabled="!calibMm"
+                                title="两点标定得到"
+                                @click="scaleSrc = 'calib'"
+                            >
+                                标定
+                            </button>
+                            <button class="chip" :class="{ on: scaleSrc === 'manual' }" @click="scaleSrc = 'manual'">
+                                手动
+                            </button>
                             <button class="mini" :class="{ on: picking }" @click="picking ? cancelPick() : startPick()">
-                                {{ picking ? '取消' : '标定' }}
+                                {{ picking ? '取消' : '两点标定' }}
                             </button>
                         </div>
+
+                        <div v-if="scaleSrc === 'manual'" class="scale">
+                            <input v-model.number="manualMm" type="number" min="0" step="0.0001" />
+                            <em>mm/px</em>
+                        </div>
+
+                        <p class="hint">{{ scaleNote }}</p>
 
                         <div v-if="picking" class="pick">
                             <p class="hint">
@@ -744,6 +803,37 @@ button:disabled {
 }
 
 /* ---- 测量结果 ---- */
+.scaleRow {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+}
+
+.mmVal {
+    font-variant-numeric: tabular-nums;
+    font-size: 15px;
+}
+
+.chip {
+    height: 24px;
+    padding: 0 10px;
+    font-size: 12px;
+    border-radius: var(--r-pill);
+    background: #f0f0f2;
+    border-color: transparent;
+    box-shadow: none;
+}
+
+.chip.on {
+    background: var(--accent);
+    color: #fff;
+}
+
+.chip:disabled {
+    opacity: 0.35;
+}
+
 .scale {
     display: flex;
     align-items: center;

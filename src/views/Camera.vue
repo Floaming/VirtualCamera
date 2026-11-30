@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, toRef } from 'vue'
 import { computeMetrics, mmPerPixel, type CameraSpec } from '../vision/camera'
+import { camera } from '../stores/camera'
 
 const FIELDS = [
     { key: 'sensorWidth', label: '传感器宽', unit: 'mm', step: 0.1 },
@@ -20,17 +21,8 @@ const PRESETS = [
     { name: '全画幅', w: 36, h: 24, hp: 6000, vp: 4000 },
 ]
 
-const spec = reactive<CameraSpec>({
-    sensorWidth: 7.2,
-    sensorHeight: 5.4,
-    hPixels: 1920,
-    vPixels: 1440,
-    focalLength: 18,
-    fNumber: 2.8,
-    coc: 0.0075,
-})
-
-const distance = ref(1000)
+const spec = camera.spec
+const distance = toRef(camera, 'distance')
 
 // 任何一项填成空或 0，公式就会产出 NaN——先挡在门外，界面显示「—」
 const ready = computed(
