@@ -14,7 +14,7 @@ const FIELDS = [
 
 const PRESETS = [
     { name: '1/2.5"', w: 5.6, h: 3.1, hp: 1280, vp: 1024 },
-    { name: '1/1.8"', w: 7.2, h: 5.3, hp: 1920, vp: 1440 },
+    { name: '1/1.8"', w: 7.2, h: 5.4, hp: 1920, vp: 1440 },
     { name: '1"', w: 12.8, h: 9.6, hp: 2592, vp: 1944 },
     { name: 'APS-C', w: 23.6, h: 15.6, hp: 6000, vp: 4000 },
     { name: '全画幅', w: 36, h: 24, hp: 6000, vp: 4000 },
@@ -22,7 +22,7 @@ const PRESETS = [
 
 const spec = reactive<CameraSpec>({
     sensorWidth: 7.2,
-    sensorHeight: 5.3,
+    sensorHeight: 5.4,
     hPixels: 1920,
     vPixels: 1440,
     focalLength: 18,
@@ -113,7 +113,7 @@ function applyPreset(i: number) {
                     <span>mm/px</span>
                 </p>
                 <p v-if="scale !== null" class="heroNote">
-                    宽 100 px ≈ {{ num(scale * 100, 2) }} mm · 高 100 px ≈ {{ num(scale * 100, 2) }} mm
+                    100 px ≈ {{ num(scale * 100, 2) }} mm
                 </p>
                 <p v-else class="heroNote">参数填完整后显示</p>
             </section>

@@ -37,6 +37,14 @@ export const contours: OpDef = {
                 { value: 'list', label: '全部（含嵌套）' },
             ],
         },
+        {
+            key: 'draw', label: '标注方式', type: 'select', def: 'box',
+            options: [
+                { value: 'box', label: '外接矩形' },
+                { value: 'contour', label: '轮廓线' },
+                { value: 'both', label: '两者都画' },
+            ],
+        },
     ],
     apply(cv, src, p, ctx) {
         assertBinary(cv, src)
@@ -55,6 +63,8 @@ export const contours: OpDef = {
 
             const list: ContourInfo[] = []
             const green = new cv.Scalar(0, 255, 0, 255)
+            const blue = new cv.Scalar(0, 140, 255, 255)
+            const mark = p.draw === 'contour' ? green : blue
 
             for (let i = 0; i < found.size(); i++) {
                 const c = found.get(i)
@@ -68,9 +78,13 @@ export const contours: OpDef = {
                         area: Math.round(area),
                         perimeter: Math.round(cv.arcLength(c, true)),
                     })
-                    cv.drawContours(out, found, i, green, 2)
+                    if (p.draw !== 'contour') {
+                        cv.rectangle(out, new cv.Point(r.x, r.y),
+                            new cv.Point(r.x + r.width, r.y + r.height), blue, 1)
+                    }
+                    if (p.draw !== 'box') cv.drawContours(out, found, i, green, 2)
                     cv.putText(out, `#${list.length}`, new cv.Point(r.x, Math.max(12, r.y - 6)),
-                        cv.FONT_HERSHEY_SIMPLEX, 0.5, green, 1)
+                        cv.FONT_HERSHEY_SIMPLEX, 0.5, mark, 1)
                 } finally {
                     c.delete()
                 }
