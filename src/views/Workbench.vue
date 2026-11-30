@@ -7,12 +7,13 @@ import type { Step } from '../vision/types'
 import CanvasViewer from '../components/CanvasViewer.vue'
 import OpForm from '../components/OpForm.vue'
 import { useHistory } from '../composables/useHistory'
-import { boxToMm, minFeature } from '../vision/measure'
+import { boxToMm, deviation, fromReference, minFeature, pixelDistance } from '../vision/measure'
 import type { ContourInfo } from '../vision/ops/contours'
 
 const viewer = ref<InstanceType<typeof CanvasViewer> | null>(null)
 // 新建的 canvas 默认就是 300×150，不能用 width 判断"有没有图"
 const srcCanvas = document.createElement('canvas')
+const outCanvas = document.createElement('canvas')
 const hasImage = ref(false)
 const { state: steps, commit, tweak, undo, redo, reset, canUndo, canRedo } = useHistory<Step[]>([])
 const logs = ref<string[]>([])
@@ -34,6 +35,86 @@ const rows = computed(() => {
         return { n: i + 1, w: m.width.toFixed(2), h: m.height.toFixed(2) }
     })
 })
+
+// ---- 标定：图上两点 + 已知长度，反推 mm/px ----
+const picking = ref(false)
+const pickA = ref<{ x: number; y: number } | null>(null)
+const pickB = ref<{ x: number; y: number } | null>(null)
+const realMm = ref(24.26)
+
+const pickLen = computed(() =>
+    pickA.value && pickB.value
+        ? pixelDistance(pickA.value.x, pickA.value.y, pickB.value.x, pickB.value.y)
+        : 0,
+)
+
+const picked = computed(() => {
+    if (pickLen.value < 3) return null
+    try {
+        return fromReference(realMm.value, pickLen.value)
+    } catch {
+        return null
+    }
+})
+
+// 标定值相对当前值的偏差，负数表示标定值更小
+const pickDev = computed(() =>
+    picked.value ? deviation({ mmPerPixel: mmPerPx.value, source: 'manual' }, picked.value) : 0,
+)
+
+function startPick() {
+    picking.value = true
+    pickA.value = null
+    pickB.value = null
+}
+
+function cancelPick() {
+    picking.value = false
+    pickA.value = null
+    pickB.value = null
+}
+
+function onPoint(p: { x: number; y: number }) {
+    if (!picking.value) return
+    if (!pickA.value) { pickA.value = p; return }
+    if (!pickB.value) { pickB.value = p; return }
+    pickA.value = p
+    pickB.value = null
+}
+
+function applyPick() {
+    if (!picked.value) return
+    mmPerPx.value = picked.value.mmPerPixel
+    cancelPick()
+    status.value = `比例尺已标定：${mmPerPx.value.toFixed(4)} mm/px`
+}
+
+// 覆盖层：帧一换就要重画，交给 CanvasViewer 在每次 show 后调用
+function drawMarks(ctx: CanvasRenderingContext2D) {
+    if (!picking.value) return
+    const a = pickA.value
+    const b = pickB.value
+    const w = Math.max(2, ctx.canvas.width / 500)
+    ctx.save()
+    ctx.lineWidth = w
+    ctx.strokeStyle = '#ff3b30'
+    ctx.fillStyle = '#ff3b30'
+    for (const p of [a, b]) {
+        if (!p) continue
+        ctx.beginPath()
+        ctx.arc(p.x, p.y, w * 2, 0, Math.PI * 2)
+        ctx.fill()
+    }
+    if (a && b) {
+        ctx.beginPath()
+        ctx.moveTo(a.x, a.y)
+        ctx.lineTo(b.x, b.y)
+        ctx.stroke()
+        ctx.font = `600 ${Math.round(w * 7)}px ui-sans-serif, system-ui, sans-serif`
+        ctx.fillText(`${Math.round(pickLen.value)} px`, (a.x + b.x) / 2 + w * 4, (a.y + b.y) / 2 - w * 4)
+    }
+    ctx.restore()
+}
 
 let queued = false
 
@@ -143,7 +224,8 @@ async function run() {
         const cv = await getCv()
         src = cv.imread(srcCanvas)
         const r = runPipeline(cv, src, steps.value)
-        cv.imshow(viewer.value!.el as HTMLCanvasElement, r.out)
+        cv.imshow(outCanvas, r.out)
+        viewer.value!.show(outCanvas)
         logs.value = r.logs
         const cs = r.data.contours as ContourInfo[] | undefined
         contours.value = cs ?? []
@@ -167,8 +249,12 @@ watch(steps, () => {
     timer = window.setTimeout(() => { timer = null; void run() }, 200)
 }, { deep: true })
 
+// 标定点一变就重画覆盖层
+watch([pickA, pickB, picking], () => viewer.value?.setMarks(drawMarks), { deep: true })
+
 // 输入框里的 Ctrl+Z 归浏览器（撤销文字），不进历史
 function onKey(e: KeyboardEvent) {
+    if (e.key === 'Escape' && picking.value) { cancelPick(); return }
     if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z') return
     const t = e.target as HTMLElement | null
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return
@@ -177,7 +263,10 @@ function onKey(e: KeyboardEvent) {
     else undo()
 }
 
-onMounted(() => window.addEventListener('keydown', onKey))
+onMounted(() => {
+    window.addEventListener('keydown', onKey)
+    viewer.value?.setMarks(drawMarks)
+})
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 </script>
 
@@ -213,7 +302,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
                 </div>
 
                 <div class="canvasBox" @dragover.prevent @drop.prevent="onDrop">
-                    <CanvasViewer ref="viewer" />
+                    <CanvasViewer ref="viewer" :picking="picking" @point="onPoint" />
                 </div>
             </section>
 
@@ -250,11 +339,33 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
                     <h3>日志</h3>
                     <pre class="log">{{ logs.join('\n') || '—' }}</pre>
 
-                    <h3>测量结果</h3>
                     <div class="scale">
                         <span>每像素</span>
                         <input v-model.number="mmPerPx" type="number" min="0" step="0.0001" />
                         <em>mm</em>
+                        <button class="mini" :class="{ on: picking }" @click="picking ? cancelPick() : startPick()">
+                            {{ picking ? '取消' : '标定' }}
+                        </button>
+                    </div>
+
+                    <div v-if="picking" class="pick">
+                        <p class="hint">
+                            {{ !pickA ? '在图上点两个点，框住一个已知长度的物体' : !pickB ? '再点第二个点' : '两点已选好' }}
+                        </p>
+                        <div class="scale">
+                            <span>实际长度</span>
+                            <input v-model.number="realMm" type="number" min="0" step="0.01" />
+                            <em>mm</em>
+                        </div>
+                        <p v-if="pickLen" class="hint">
+                            像素长 {{ pickLen.toFixed(0) }} px
+                            <template v-if="picked">
+                                <br />
+                                → {{ picked.mmPerPixel.toFixed(4) }} mm/px，与当前值差 {{ (pickDev * 100).toFixed(1) }}%
+                            </template>
+                        </p>
+                        <p v-else-if="pickB" class="hint danger">两点太近，请重新点</p>
+                        <button class="primary" :disabled="!picked" @click="applyPick">应用这个比例尺</button>
                     </div>
                     <table v-if="rows.length" class="meas">
                         <thead>

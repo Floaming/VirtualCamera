@@ -1,16 +1,40 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 
+defineProps<{ picking?: boolean }>()
+const emit = defineEmits<{ (e: 'point', p: { x: number; y: number }): void }>()
+
 const el = ref<HTMLCanvasElement | null>(null)
 const has = ref(false)
 
-// 位图尺寸 = 图像像素尺寸；显示大小交给 CSS
+// 标记画在可见画布上，换一帧就得重画，所以把帧存在这里
+const base = document.createElement('canvas')
+let marks: ((ctx: CanvasRenderingContext2D) => void) | null = null
+
+function paint() {
+    const c = el.value
+    if (!c) return
+    const ctx = c.getContext('2d')!
+    ctx.clearRect(0, 0, c.width, c.height)
+    if (base.width) ctx.drawImage(base, 0, 0)
+    marks?.(ctx)
+}
+
 function show(src: HTMLCanvasElement) {
+    base.width = src.width
+    base.height = src.height
+    base.getContext('2d')!.drawImage(src, 0, 0)
     const c = el.value!
     c.width = src.width
     c.height = src.height
-    c.getContext('2d')!.drawImage(src, 0, 0)
     has.value = true
+    paint()
+}
+
+// 传 null 清掉标记
+function setMarks(fn: ((ctx: CanvasRenderingContext2D) => void) | null) {
+    marks = fn
+    paint()
 }
 
 // 屏幕坐标 → 图像像素坐标（CSS 缩放过就要换算）
@@ -23,12 +47,17 @@ function toPixel(e: MouseEvent): { x: number; y: number } {
     }
 }
 
-defineExpose({ show, toPixel, el })
+function onClick(e: MouseEvent) {
+    if (!has.value) return
+    emit('point', toPixel(e))
+}
+
+defineExpose({ show, toPixel, setMarks, el })
 </script>
 
 <template>
     <div class="viewer">
-        <canvas v-show="has" ref="el" class="stage" />
+        <canvas v-show="has" ref="el" class="stage" :class="{ picking }" @click="onClick" />
 
         <div v-if="!has" class="empty">
             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -62,6 +91,10 @@ defineExpose({ show, toPixel, el })
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 8px 24px rgba(0, 0, 0, 0.06);
 }
 
+.stage.picking {
+    cursor: crosshair;
+}
+
 .empty {
     display: flex;
     flex-direction: column;
@@ -80,5 +113,31 @@ defineExpose({ show, toPixel, el })
     width: 32px;
     height: 32px;
     opacity: 0.5;
+}
+
+/* ---- 标定 ---- */
+.pick {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: var(--r-input);
+    background: #f5f5f7;
+}
+
+.mini {
+    height: 24px;
+    padding: 0 10px;
+    font-size: 12px;
+}
+
+.mini.on {
+    color: var(--accent);
+    border-color: rgba(0, 113, 227, 0.35);
+    background: rgba(0, 113, 227, 0.08);
+}
+
+.danger {
+    color: var(--danger);
 }
 </style>
