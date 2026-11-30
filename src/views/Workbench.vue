@@ -928,9 +928,24 @@ button:disabled {
     box-shadow: none;
 }
 
+/* hover 只加深一点点灰，不浮现白边和阴影 */
+.chip:hover:not(:disabled) {
+    background: #e4e4e7;
+    border-color: transparent;
+    box-shadow: none;
+}
+
+.chip:active:not(:disabled) {
+    transform: none;
+}
+
 .chip.on {
     background: var(--accent);
     color: #fff;
+}
+
+.chip.on:hover:not(:disabled) {
+    background: var(--accent-hover);
 }
 
 .chip:disabled {
