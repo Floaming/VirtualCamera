@@ -52,7 +52,15 @@ function onClick(e: MouseEvent) {
     emit('point', toPixel(e))
 }
 
-defineExpose({ show, toPixel, setMarks, el })
+// 导出当前这一帧：用 PNG，无损，测量结果不会因为再压缩而偏移
+// 注意导出的是 base 而不是可见画布——标定线属于临时标记，不想被存进图片
+function snapshot(): string | null {
+    if (!has.value || !base.width) return null
+    return base.toDataURL('image/png')
+}
+
+defineExpose({ show, toPixel, setMarks, snapshot, el })
+
 </script>
 
 <template>

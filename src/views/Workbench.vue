@@ -17,6 +17,7 @@ const viewer = ref<InstanceType<typeof CanvasViewer> | null>(null)
 // 新建的 canvas 默认就是 300×150，不能用 width 判断"有没有图"
 const srcCanvas = document.createElement('canvas')
 const outCanvas = document.createElement('canvas')
+const showingResult = ref(false)
 const hasImage = ref(false)
 const { state: steps, commit, tweak, undo, redo, reset, canUndo, canRedo } = useHistory<Step[]>([])
 const logs = ref<string[]>([])
@@ -270,6 +271,7 @@ function drawSource(img: HTMLImageElement, keepChain = false) {
         openIdx.value = null
     }
     viewer.value?.show(srcCanvas)
+    showingResult.value = false
     status.value = `已载入 ${img.naturalWidth}×${img.naturalHeight}`
     saveImage()
 }
@@ -326,7 +328,30 @@ function clearSteps() {
 }
 
 function backToSource() {
-    if (hasImage.value) viewer.value?.show(srcCanvas)
+    if (!hasImage.value) return
+    viewer.value?.show(srcCanvas)
+    showingResult.value = false
+}
+
+// 存的是"当前看到的这一帧"：跑完流水线就是结果图，点了看原图就是原图
+function downloadImage() {
+    const url = viewer.value?.snapshot()
+    if (!url) {
+        status.value = '没有可保存的图片'
+        return
+    }
+    const d = new Date()
+    const p = (n: number) => String(n).padStart(2, '0')
+    const stamp = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`
+
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `virtualcamera-${stamp}.png`
+    a.click()
+
+    const kb = Math.round(url.length / 1365) // base64 4 字符 3 字节，再换算成 KB
+    const what = showingResult.value ? '结果图' : '原图'
+    status.value = `已保存${what} PNG（约 ${kb} KB）`
 }
 
 async function run() {
@@ -348,6 +373,7 @@ async function run() {
         const r = runPipeline(cv, src, steps.value)
         cv.imshow(outCanvas, r.out)
         viewer.value!.show(outCanvas)
+        showingResult.value = true
         logs.value = r.logs
         const cs = r.data.contours as ContourInfo[] | undefined
         contours.value = cs ?? []
@@ -428,7 +454,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
                     </div>
 
                     <div class="group">
-                        <button @click="backToSource">看原图</button>
+                        <button :disabled="!hasImage" @click="downloadImage">保存图片</button>
+                        <button :disabled="!hasImage" @click="backToSource">看原图</button>
                         <button title="撤销 Ctrl+Z" :disabled="!canUndo" @click="undo">↶</button>
                         <button title="重做 Ctrl+Shift+Z" :disabled="!canRedo" @click="redo">↷</button>
                         <button title="清除算子链" @click="clearSteps">⌫</button>
