@@ -6,6 +6,7 @@ export const router = createRouter({
     routes: [
         { path: '/', name: 'workbench', component: Workbench },
         { path: '/camera', name: 'camera', component: () => import('../views/Camera.vue') },
+        { path: '/frequency', name: 'frequency', component: () => import('../views/Frequency.vue') },
         { path: '/:path(.*)', redirect: '/' },
     ],
 })
