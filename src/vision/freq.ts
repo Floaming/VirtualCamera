@@ -166,7 +166,7 @@ export function forward(cv: CV, gray8: any): Spectrum {
  * 必须取对数：这张图的 DC 幅值比中位数大三个数量级，线性归一化后
  * 只有 0.1% 的像素可见，屏幕上就是一个白点。
  */
-export function magnitudeView(cv: CV, sp: Spectrum): any {
+export function magnitudeView(cv: CV, sp: Spectrum, mask?: any): any {
     const parts = new cv.MatVector()
     cv.split(sp.complex, parts)
 
@@ -184,14 +184,27 @@ export function magnitudeView(cv: CV, sp: Spectrum): any {
     const norm = new cv.Mat()
     cv.normalize(logged, norm, 0, 255, cv.NORM_MINMAX)
 
+    // 传了掩膜就只显示通过的频段：乘上 H(u,v)，被挡的地方变黑
+    let shown = norm
+    if (mask) {
+        const ch = new cv.MatVector()
+        cv.split(mask, ch)
+        const h0 = ch.get(0)
+        shown = new cv.Mat()
+        cv.multiply(norm, h0, shown)
+        h0.delete()
+        ch.get(1).delete()
+        ch.delete()
+    }
+
     // fftshift：四块对角互换，让 DC 落到画面中心
-    const shifted = new cv.Mat(sp.rows, sp.cols, norm.type())
+    const shifted = new cv.Mat(sp.rows, sp.cols, shown.type())
     const h = sp.rows >> 1
     const w = sp.cols >> 1
-    norm.roi(new cv.Rect(0, 0, w, h)).copyTo(shifted.roi(new cv.Rect(w, h, w, h)))
-    norm.roi(new cv.Rect(w, 0, sp.cols - w, h)).copyTo(shifted.roi(new cv.Rect(0, h, sp.cols - w, h)))
-    norm.roi(new cv.Rect(0, h, w, sp.rows - h)).copyTo(shifted.roi(new cv.Rect(w, 0, w, sp.rows - h)))
-    norm.roi(new cv.Rect(w, h, sp.cols - w, sp.rows - h)).copyTo(shifted.roi(new cv.Rect(0, 0, sp.cols - w, sp.rows - h)))
+    shown.roi(new cv.Rect(0, 0, w, h)).copyTo(shifted.roi(new cv.Rect(w, h, w, h)))
+    shown.roi(new cv.Rect(w, 0, sp.cols - w, h)).copyTo(shifted.roi(new cv.Rect(0, h, sp.cols - w, h)))
+    shown.roi(new cv.Rect(0, h, w, sp.rows - h)).copyTo(shifted.roi(new cv.Rect(w, 0, w, sp.rows - h)))
+    shown.roi(new cv.Rect(w, h, sp.cols - w, sp.rows - h)).copyTo(shifted.roi(new cv.Rect(0, 0, sp.cols - w, sp.rows - h)))
 
     const out = new cv.Mat()
     shifted.convertTo(out, cv.CV_8U) // 负值夹 0、超 255 夹 255
@@ -204,6 +217,7 @@ export function magnitudeView(cv: CV, sp: Spectrum): any {
     plus1.delete()
     logged.delete()
     norm.delete()
+    if (shown !== norm) shown.delete()
     shifted.delete()
 
     return out

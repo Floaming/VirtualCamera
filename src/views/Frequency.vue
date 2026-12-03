@@ -132,10 +132,7 @@ async function analyse() {
         sp = forward(cv, gray)
         const t1 = performance.now()
 
-        const view = magnitudeView(cv, sp)
-        cv.imshow(specCanvas, view)
-        view.delete()
-        specView.value?.show(specCanvas)
+        showSpectrum(null)
 
         // 完整性自检：不滤波时往返必须还原
         const same = inverse(cv, sp)
@@ -163,6 +160,16 @@ async function analyse() {
     }
 }
 
+/** 显示频谱；传 mask 时只显示滤波通过的部分 */
+function showSpectrum(mask: any) {
+    const cv = cvRef
+    if (!cv || !sp) return
+    const view = magnitudeView(cv, sp, mask ?? undefined)
+    cv.imshow(specCanvas, view)
+    view.delete()
+    specView.value?.show(specCanvas)
+}
+
 /** 只重跑"乘掩膜 + 逆变换"，正变换结果缓存着 */
 function applyFilter() {
     const cv = cvRef
@@ -179,6 +186,7 @@ function applyFilter() {
         cv.imshow(recon, out)
         out.delete()
         compare.value?.set(base, recon)
+        showSpectrum(mask)
         info.value = { ...info.value, inv: `${(t1 - t0).toFixed(1)} ms` }
         drawCutoff()
 
@@ -269,9 +277,10 @@ onBeforeUnmount(() => {
             <div class="barBlock filters">
                 <h3>滤波器</h3>
                 <div class="ctls">
-                    <label class="toggle" :class="{ on: enabled }">
+                    <label class="switch" :class="{ on: enabled }">
                         <input v-model="enabled" type="checkbox" />
-                        <span>启用</span>
+                        <span class="track" aria-hidden="true"></span>
+                        <span class="stxt">{{ enabled ? '开' : '关' }}</span>
                     </label>
 
                     <label class="ctl">
@@ -486,33 +495,70 @@ onBeforeUnmount(() => {
     text-align: right;
 }
 
-.toggle {
+.switch {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     height: 26px;
-    padding: 0 12px;
-    border: 1px solid var(--border);
+    cursor: pointer;
+    user-select: none;
+}
+
+.switch input {
+    position: absolute;
+    width: 0;
+    height: 0;
+    opacity: 0;
+}
+
+.switch .track {
+    position: relative;
+    width: 38px;
+    height: 22px;
     border-radius: var(--r-pill);
-    background: #f5f5f7;
+    background: #e2e2e6;
+    transition: background var(--t) var(--ease);
+}
+
+.switch .track::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.24);
+    transition: transform var(--t) var(--ease);
+}
+
+.switch.on .track {
+    background: var(--accent);
+}
+
+.switch.on .track::after {
+    transform: translateX(16px);
+}
+
+.switch .stxt {
     font-size: 12px;
     color: var(--dim);
-    cursor: pointer;
-    transition: background var(--t) var(--ease), color var(--t) var(--ease), border-color var(--t) var(--ease);
 }
 
-.toggle input {
-    display: none;
+.switch.on .stxt {
+    color: var(--text);
 }
 
-.toggle.on {
-    color: #fff;
-    background: var(--accent);
-    border-color: transparent;
+.switch input:focus-visible + .track {
+    box-shadow: 0 0 0 3px rgba(0, 113, 227, 0.28);
 }
 
-.toggle:hover:not(.on) {
-    background: #ebebee;
+/* 滑块不要焦点外框：它会盖住轨道，看起来像个蓝框 */
+.ctl input[type='range']:focus,
+.ctl input[type='range']:focus-visible {
+    outline: none;
+    box-shadow: none;
 }
 
 .rows {

@@ -117,6 +117,14 @@ select:focus {
     box-shadow: var(--ring);
 }
 
+/* 滑块不要焦点外框：环会盖在轨道上，看着像多了一个蓝框 */
+input[type='range']:focus,
+input[type='range']:focus-visible {
+    outline: none;
+    background: transparent;
+    box-shadow: none;
+}
+
 /* ---- 外壳与导航（vibrancy） ---- */
 
 .shell {
