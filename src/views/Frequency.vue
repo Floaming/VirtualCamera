@@ -140,28 +140,27 @@ onBeforeUnmount(() => {
             </div>
         </section>
 
-        <aside class="panel">
-            <h3>频谱</h3>
-            <p class="hint">
-                右图是对数幅值谱，中心是低频（直流），四周是高频。拖动左图的竖线可以对比原图与重建结果。
-            </p>
+        <section class="bar">
+            <div class="barBlock">
+                <h3>频谱</h3>
+                <p class="hint">右图是对数幅值谱，中心是低频（直流），四周是高频。拖动左图的竖线可以对比原图与重建结果。</p>
+            </div>
 
-            <h3>数据</h3>
-            <dl class="rows">
-                <div><dt>原图</dt><dd>{{ info.src }}</dd></div>
-                <div><dt>频谱（补齐后）</dt><dd>{{ info.pad }}</dd></div>
-                <div><dt>正变换</dt><dd>{{ info.dft }}</dd></div>
-                <div><dt>重建</dt><dd>{{ info.inv }}</dd></div>
-                <div><dt>最大误差</dt><dd>{{ info.err }}</dd></div>
-            </dl>
+            <div class="barBlock stats">
+                <h3>数据</h3>
+                <dl class="rows">
+                    <div><dt>原图</dt><dd>{{ info.src }}</dd></div>
+                    <div><dt>频谱（补齐后）</dt><dd>{{ info.pad }}</dd></div>
+                    <div><dt>正变换</dt><dd>{{ info.dft }}</dd></div>
+                    <div><dt>重建</dt><dd>{{ info.inv }}</dd></div>
+                    <div><dt>最大误差</dt><dd>{{ info.err }}</dd></div>
+                </dl>
+            </div>
 
-            <h3>下一步</h3>
-            <p class="hint">滤波器（低通 / 高通）与手绘掩膜还没接，现在只验证了「变换 → 逆变换」能原样还原。</p>
-
-            <div class="foot">
+            <div class="barBlock state">
                 <span class="status" :class="{ err: status.startsWith('✗') }">{{ status }}</span>
             </div>
-        </aside>
+        </section>
 
         <input ref="fileInput" type="file" accept="image/*" hidden @change="onPick" />
     </div>
@@ -169,9 +168,9 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .freq {
-    display: grid;
-    grid-template-columns: 1fr 320px;
-    gap: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
     height: 100%;
     padding: 16px;
     min-height: 0;
@@ -181,6 +180,7 @@ onBeforeUnmount(() => {
     display: flex;
     flex-direction: column;
     gap: 12px;
+    flex: 1;
     min-height: 0;
     min-width: 0;
 }
@@ -238,30 +238,35 @@ onBeforeUnmount(() => {
     min-height: 0;
 }
 
-.panel {
+.bar {
     display: flex;
-    flex-direction: column;
-    min-height: 0;
-    padding: 20px;
+    align-items: flex-start;
+    gap: 32px;
+    flex: none;
+    padding: 14px 20px;
     background: var(--panel);
     border-radius: var(--r-card);
     box-shadow: var(--shadow-card);
-    overflow-y: auto;
 }
 
-.panel h3 {
-    margin: 18px 0 8px;
-    font-size: 12px;
+.barBlock {
+    min-width: 0;
+}
+
+.barBlock.stats {
+    flex: 1;
+}
+
+.barBlock h3 {
+    margin: 0 0 6px;
+    font-size: 11px;
     font-weight: 500;
     color: var(--dim);
 }
 
-.panel h3:first-child {
-    margin-top: 0;
-}
-
 .hint {
     margin: 0;
+    max-width: 340px;
     font-size: 12px;
     line-height: 1.6;
     color: var(--dim);
@@ -269,31 +274,31 @@ onBeforeUnmount(() => {
 
 .rows {
     display: flex;
-    flex-direction: column;
-    gap: 6px;
+    flex-wrap: wrap;
+    gap: 4px 24px;
     margin: 0;
-    font-size: 13px;
 }
 
 .rows > div {
     display: flex;
-    justify-content: space-between;
-    gap: 12px;
+    flex-direction: column;
+    gap: 2px;
 }
 
 .rows dt {
+    font-size: 11px;
     color: var(--dim);
 }
 
 .rows dd {
     margin: 0;
+    font-size: 13px;
     font-variant-numeric: tabular-nums;
 }
 
-.foot {
-    margin-top: auto;
-    padding-top: 16px;
-    border-top: 1px solid var(--border);
+.state {
+    margin-left: auto;
+    align-self: center;
 }
 
 .status {
@@ -306,12 +311,16 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 1100px) {
-    .freq {
-        grid-template-columns: 1fr;
-        grid-template-rows: 1fr auto;
-    }
     .panes {
         grid-template-columns: 1fr;
+    }
+    .bar {
+        flex-direction: column;
+        gap: 12px;
+    }
+    .state {
+        margin-left: 0;
+        align-self: flex-start;
     }
 }
 </style>
