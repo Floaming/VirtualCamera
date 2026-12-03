@@ -1,7 +1,17 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { getCv } from '../vision/cv'
-import { disposeSpectrum, forward, inverse, magnitudeView, type Spectrum } from '../vision/freq'
+import {
+    disposeSpectrum,
+    forward,
+    inverse,
+    magnitudeView,
+    makeFilter,
+    type FilterKind,
+    type FilterMode,
+    type FilterSpec,
+    type Spectrum,
+} from '../vision/freq'
 import CanvasViewer from '../components/CanvasViewer.vue'
 import CompareView from '../components/CompareView.vue'
 
@@ -18,10 +28,51 @@ const busy = ref(false)
 const status = ref('载入一张图开始')
 const info = ref({ src: '—', pad: '—', dft: '—', inv: '—', err: '—' })
 
+// 滤波器
+const enabled = ref(false)
+const kind = ref<FilterKind>('gaussian')
+const mode = ref<FilterMode>('lowpass')
+const d0 = ref(60)
+const d1 = ref(40)
+const order = ref(2)
+
+const isBand = computed(() => mode.value === 'bandpass' || mode.value === 'bandstop')
+
+const spec = computed<FilterSpec>(() => ({
+    kind: kind.value,
+    mode: mode.value,
+    d0: d0.value,
+    d1: d1.value,
+    n: order.value,
+}))
+
+const KIND_LABEL: Record<FilterKind, string> = {
+    gaussian: '高斯',
+    butterworth: '巴特沃斯',
+    ideal: '理想',
+}
+const MODE_LABEL: Record<FilterMode, string> = {
+    lowpass: '低通',
+    highpass: '高通',
+    bandpass: '带通',
+    bandstop: '带阻',
+}
+
 let sp: Spectrum | null = null
+let cvRef: any = null
+let applying = false
+const errSelf = ref('—')
+
+function msgOf(e: unknown) {
+    return (e as Error)?.message ?? String(e)
+}
 
 function say(s: string) {
     status.value = s
+}
+
+function labelOf() {
+    return `${KIND_LABEL[kind.value]}${MODE_LABEL[mode.value]}`
 }
 
 function drawInto(img: HTMLImageElement) {
@@ -69,6 +120,7 @@ async function analyse() {
     let gray: any = null
     try {
         const cv = await getCv()
+        cvRef = cv
 
         const rgba = cv.imread(base)
         gray = new cv.Mat()
@@ -85,36 +137,109 @@ async function analyse() {
         view.delete()
         specView.value?.show(specCanvas)
 
-        const t2 = performance.now()
-        const out = inverse(cv, sp)
-        const t3 = performance.now()
-
+        // 完整性自检：不滤波时往返必须还原
+        const same = inverse(cv, sp)
         const diff = new cv.Mat()
-        cv.absdiff(gray, out, diff)
+        cv.absdiff(gray, same, diff)
         const mm = cv.minMaxLoc(diff)
         diff.delete()
-
-        cv.imshow(recon, out)
-        out.delete()
-        compare.value?.set(base, recon)
+        same.delete()
+        errSelf.value = mm.maxVal.toFixed(0)
 
         info.value = {
             src: `${gray.cols} × ${gray.rows}`,
             pad: `${sp.cols} × ${sp.rows}`,
             dft: `${(t1 - t0).toFixed(1)} ms`,
-            inv: `${(t3 - t2).toFixed(1)} ms`,
-            err: mm.maxVal.toFixed(0),
+            inv: '—',
+            err: errSelf.value,
         }
-        say(`重建完成 · 最大误差 ${mm.maxVal.toFixed(0)}（0 表示完全还原）`)
+
+        applyFilter()
     } catch (e) {
-        say('✗ ' + ((e as Error)?.message ?? String(e)))
+        say('✗ ' + msgOf(e))
     } finally {
         gray?.delete()
         busy.value = false
     }
 }
 
+/** 只重跑"乘掩膜 + 逆变换"，正变换结果缓存着 */
+function applyFilter() {
+    const cv = cvRef
+    if (!cv || !sp || applying) return
+    applying = true
+    let mask: any = null
+
+    try {
+        const t0 = performance.now()
+        if (enabled.value) mask = makeFilter(cv, sp.rows, sp.cols, spec.value)
+        const out = inverse(cv, sp, mask)
+        const t1 = performance.now()
+
+        cv.imshow(recon, out)
+        out.delete()
+        compare.value?.set(base, recon)
+        info.value = { ...info.value, inv: `${(t1 - t0).toFixed(1)} ms` }
+        drawCutoff()
+
+        say(
+            enabled.value
+                ? `已应用${labelOf()} · 半径 ${d0.value} · ${(t1 - t0).toFixed(1)} ms`
+                : `无滤波 · 往返误差 ${errSelf.value}`,
+        )
+    } catch (e) {
+        say('✗ ' + msgOf(e))
+    } finally {
+        mask?.delete()
+        applying = false
+    }
+}
+
+/** 在频谱图上画出截止范围（标记层，不碰图像数据） */
+function drawCutoff() {
+    const v = specView.value
+    const s = sp
+    if (!v) return
+    if (!s || !enabled.value) {
+        v.setMarks(null)
+        return
+    }
+
+    const cx = s.cols / 2
+    const cy = s.rows / 2
+    const ring = (ctx: CanvasRenderingContext2D, r: number) => {
+        ctx.beginPath()
+        ctx.arc(cx, cy, Math.max(1, r), 0, Math.PI * 2)
+        ctx.stroke()
+    }
+
+    v.setMarks((ctx) => {
+        ctx.save()
+        ctx.strokeStyle = 'rgba(0, 113, 227, 0.95)'
+        ctx.lineWidth = 1.5
+        ctx.setLineDash([7, 5])
+        if (isBand.value) {
+            const half = d1.value / 2
+            ring(ctx, d0.value - half)
+            ring(ctx, d0.value + half)
+        } else {
+            ring(ctx, d0.value)
+        }
+        ctx.restore()
+    })
+}
+
+let timer: number | undefined
+watch([enabled, kind, mode, d0, d1, order], () => {
+    window.clearTimeout(timer)
+    timer = window.setTimeout(() => {
+        if (busy.value || !sp) return
+        applyFilter()
+    }, 150)
+})
+
 onBeforeUnmount(() => {
+    window.clearTimeout(timer)
     if (sp) disposeSpectrum(sp)
     sp = null
 })
@@ -141,23 +266,62 @@ onBeforeUnmount(() => {
         </section>
 
         <section class="bar">
-            <div class="barBlock">
-                <h3>频谱</h3>
-                <p class="hint">右图是对数幅值谱，中心是低频（直流），四周是高频。拖动左图的竖线可以对比原图与重建结果。</p>
+            <div class="barBlock filters">
+                <h3>滤波器</h3>
+                <div class="ctls">
+                    <label class="toggle" :class="{ on: enabled }">
+                        <input v-model="enabled" type="checkbox" />
+                        <span>启用</span>
+                    </label>
+
+                    <label class="ctl">
+                        <span class="cap">类型</span>
+                        <select v-model="kind">
+                            <option value="gaussian">高斯</option>
+                            <option value="butterworth">巴特沃斯</option>
+                            <option value="ideal">理想</option>
+                        </select>
+                    </label>
+
+                    <label class="ctl">
+                        <span class="cap">模式</span>
+                        <select v-model="mode">
+                            <option value="lowpass">低通</option>
+                            <option value="highpass">高通</option>
+                            <option value="bandpass">带通</option>
+                            <option value="bandstop">带阻</option>
+                        </select>
+                    </label>
+
+                    <label class="ctl wide">
+                        <span class="cap">半径</span>
+                        <input v-model.number="d0" type="range" min="1" max="300" step="1" />
+                        <input v-model.number="d0" type="number" min="1" max="300" step="1" />
+                    </label>
+
+                    <label v-if="isBand" class="ctl wide">
+                        <span class="cap">带宽</span>
+                        <input v-model.number="d1" type="range" min="2" max="200" step="1" />
+                        <input v-model.number="d1" type="number" min="2" max="200" step="1" />
+                    </label>
+
+                    <label v-if="kind === 'butterworth'" class="ctl wide">
+                        <span class="cap">阶数</span>
+                        <input v-model.number="order" type="range" min="1" max="6" step="1" />
+                        <input v-model.number="order" type="number" min="1" max="6" step="1" />
+                    </label>
+                </div>
             </div>
 
             <div class="barBlock stats">
                 <h3>数据</h3>
                 <dl class="rows">
                     <div><dt>原图</dt><dd>{{ info.src }}</dd></div>
-                    <div><dt>频谱（补齐后）</dt><dd>{{ info.pad }}</dd></div>
+                    <div><dt>频谱</dt><dd>{{ info.pad }}</dd></div>
                     <div><dt>正变换</dt><dd>{{ info.dft }}</dd></div>
-                    <div><dt>重建</dt><dd>{{ info.inv }}</dd></div>
-                    <div><dt>最大误差</dt><dd>{{ info.err }}</dd></div>
+                    <div><dt>滤波·重建</dt><dd>{{ info.inv }}</dd></div>
+                    <div><dt>往返误差</dt><dd>{{ info.err }}</dd></div>
                 </dl>
-            </div>
-
-            <div class="barBlock state">
                 <span class="status" :class="{ err: status.startsWith('✗') }">{{ status }}</span>
             </div>
         </section>
@@ -239,11 +403,12 @@ onBeforeUnmount(() => {
 }
 
 .bar {
-    display: flex;
-    align-items: flex-start;
-    gap: 32px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: start;
+    gap: 10px 32px;
     flex: none;
-    padding: 14px 20px;
+    padding: 12px 20px 14px;
     background: var(--panel);
     border-radius: var(--r-card);
     box-shadow: var(--shadow-card);
@@ -253,10 +418,6 @@ onBeforeUnmount(() => {
     min-width: 0;
 }
 
-.barBlock.stats {
-    flex: 1;
-}
-
 .barBlock h3 {
     margin: 0 0 6px;
     font-size: 11px;
@@ -264,18 +425,101 @@ onBeforeUnmount(() => {
     color: var(--dim);
 }
 
-.hint {
-    margin: 0;
-    max-width: 340px;
-    font-size: 12px;
-    line-height: 1.6;
+.stats {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+}
+
+.filters {
+    flex: 1;
+}
+
+.ctls {
+    display: flex;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+}
+
+.ctl {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    font-size: 11px;
     color: var(--dim);
+}
+
+.ctl.wide {
+    display: grid;
+    grid-template-columns: 84px 56px;
+    grid-template-areas: 'cap cap' 'range num';
+    align-items: center;
+    column-gap: 8px;
+    row-gap: 3px;
+}
+
+.ctl.wide .cap {
+    grid-area: cap;
+}
+
+.ctl.wide input[type='range'] {
+    grid-area: range;
+}
+
+.ctl.wide input[type='number'] {
+    grid-area: num;
+}
+
+.ctl select {
+    height: 26px;
+    padding: 0 8px;
+    font-size: 12px;
+    color: var(--text);
+}
+
+.ctl input[type='number'] {
+    height: 26px;
+    padding: 0 6px;
+    font-size: 12px;
+    text-align: right;
+}
+
+.toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 26px;
+    padding: 0 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-pill);
+    background: #f5f5f7;
+    font-size: 12px;
+    color: var(--dim);
+    cursor: pointer;
+    transition: background var(--t) var(--ease), color var(--t) var(--ease), border-color var(--t) var(--ease);
+}
+
+.toggle input {
+    display: none;
+}
+
+.toggle.on {
+    color: #fff;
+    background: var(--accent);
+    border-color: transparent;
+}
+
+.toggle:hover:not(.on) {
+    background: #ebebee;
 }
 
 .rows {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px 24px;
+    justify-content: flex-end;
+    gap: 4px 20px;
     margin: 0;
 }
 
@@ -296,11 +540,6 @@ onBeforeUnmount(() => {
     font-variant-numeric: tabular-nums;
 }
 
-.state {
-    margin-left: auto;
-    align-self: center;
-}
-
 .status {
     font-size: 12px;
     color: var(--dim);
@@ -310,17 +549,24 @@ onBeforeUnmount(() => {
     color: var(--danger);
 }
 
+@media (max-width: 1240px) {
+    .bar {
+        gap: 10px 20px;
+    }
+}
+
 @media (max-width: 1100px) {
     .panes {
         grid-template-columns: 1fr;
     }
     .bar {
-        flex-direction: column;
-        gap: 12px;
+        grid-template-columns: 1fr;
     }
-    .state {
-        margin-left: 0;
-        align-self: flex-start;
+    .stats {
+        align-items: flex-start;
+    }
+    .rows {
+        justify-content: flex-start;
     }
 }
 </style>
