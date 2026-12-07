@@ -63,7 +63,17 @@ let cvRef: any = null
 let applying = false
 const errSelf = ref('—')
 
+/** OpenCV 抛的是异常对象指针（number），要解出来才有可读信息 */
 function msgOf(e: unknown) {
+    if (typeof e === 'number' && cvRef) {
+        try {
+            const info = cvRef.exceptionFromPtr(e)
+            const where = String(info.file ?? '').split('/').pop() ?? ''
+            return `${info.msg}  @${info.func}:${info.line}${where ? ` (${where})` : ''}`
+        } catch {
+            return `OpenCV 异常 #${e}`
+        }
+    }
     return (e as Error)?.message ?? String(e)
 }
 

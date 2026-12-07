@@ -147,8 +147,9 @@ export function forward(cv: CV, gray8: any): Spectrum {
     cv.copyMakeBorder(f32, padded, 0, rows - f32.rows, 0, cols - f32.cols, cv.BORDER_CONSTANT, new cv.Scalar(0))
 
     const planes = new cv.MatVector()
+    const imaginary = cv.Mat.zeros(rows, cols, cv.CV_32F)
     planes.push_back(padded)
-    planes.push_back(cv.Mat.zeros(rows, cols, cv.CV_32F))
+    planes.push_back(imaginary)
 
     const complex = new cv.Mat()
     cv.merge(planes, complex)
@@ -156,9 +157,32 @@ export function forward(cv: CV, gray8: any): Spectrum {
 
     f32.delete()
     padded.delete()
+    imaginary.delete()
     planes.delete()
 
     return { complex, rows, cols, srcRows: gray8.rows, srcCols: gray8.cols }
+}
+
+/**
+ * 四块对角互换：中心化 ↔ 未移位，两个方向都用它（对调两次即还原）。
+ * ROI 是共享数据的视图，必须 delete，否则它钉住的整块数据永远回收不掉。
+ */
+function swapQuadrants(cv: CV, src: any, dst: any, rows: number, cols: number) {
+    const h = rows >> 1
+    const w = cols >> 1
+    const pairs: [number, number, number, number, number, number][] = [
+        [0, 0, w, h, w, h],
+        [w, 0, cols - w, h, 0, h],
+        [0, h, w, rows - h, w, 0],
+        [w, h, cols - w, rows - h, 0, 0],
+    ]
+    for (const [sx, sy, sw, sh, dx, dy] of pairs) {
+        const s = src.roi(new cv.Rect(sx, sy, sw, sh))
+        const d = dst.roi(new cv.Rect(dx, dy, sw, sh))
+        s.copyTo(d)
+        s.delete()
+        d.delete()
+    }
 }
 
 /**
@@ -169,9 +193,11 @@ export function forward(cv: CV, gray8: any): Spectrum {
 export function magnitudeView(cv: CV, sp: Spectrum, mask?: any): any {
     const parts = new cv.MatVector()
     cv.split(sp.complex, parts)
+    const re = parts.get(0)
+    const im = parts.get(1)
 
     const mag = new cv.Mat()
-    cv.magnitude(parts.get(0), parts.get(1), mag)
+    cv.magnitude(re, im, mag)
 
     // 逐像素 JS 循环要 130ms 以上，走 wasm 只要 9ms
     const ones = cv.Mat.ones(sp.rows, sp.cols, cv.CV_32FC1)
@@ -199,18 +225,13 @@ export function magnitudeView(cv: CV, sp: Spectrum, mask?: any): any {
 
     // fftshift：四块对角互换，让 DC 落到画面中心
     const shifted = new cv.Mat(sp.rows, sp.cols, shown.type())
-    const h = sp.rows >> 1
-    const w = sp.cols >> 1
-    shown.roi(new cv.Rect(0, 0, w, h)).copyTo(shifted.roi(new cv.Rect(w, h, w, h)))
-    shown.roi(new cv.Rect(w, 0, sp.cols - w, h)).copyTo(shifted.roi(new cv.Rect(0, h, sp.cols - w, h)))
-    shown.roi(new cv.Rect(0, h, w, sp.rows - h)).copyTo(shifted.roi(new cv.Rect(w, 0, w, sp.rows - h)))
-    shown.roi(new cv.Rect(w, h, sp.cols - w, sp.rows - h)).copyTo(shifted.roi(new cv.Rect(0, 0, sp.cols - w, sp.rows - h)))
+    swapQuadrants(cv, shown, shifted, sp.rows, sp.cols)
 
     const out = new cv.Mat()
     shifted.convertTo(out, cv.CV_8U) // 负值夹 0、超 255 夹 255
 
-    parts.get(0).delete()
-    parts.get(1).delete()
+    re.delete()
+    im.delete()
     parts.delete()
     mag.delete()
     ones.delete()
@@ -243,13 +264,18 @@ export function inverse(cv: CV, sp: Spectrum, mask?: any): any {
     const parts = new cv.MatVector()
     cv.split(work, parts)
 
-    const out = new cv.Mat()
-    parts.get(0).roi(new cv.Rect(0, 0, sp.srcCols, sp.srcRows)).convertTo(out, cv.CV_8U)
+    const re = parts.get(0)
+    const im = parts.get(1)
+    const crop = re.roi(new cv.Rect(0, 0, sp.srcCols, sp.srcRows))
 
-    work.delete()
-    parts.get(0).delete()
-    parts.get(1).delete()
+    const out = new cv.Mat()
+    crop.convertTo(out, cv.CV_8U)
+
+    crop.delete()
+    re.delete()
+    im.delete()
     parts.delete()
+    work.delete()
 
     return out
 }
@@ -259,14 +285,7 @@ export function unshift(cv: CV, mask: any): any {
     const rows = mask.rows
     const cols = mask.cols
     const out = new cv.Mat(rows, cols, mask.type())
-    const h = rows >> 1
-    const w = cols >> 1
-
-    mask.roi(new cv.Rect(0, 0, w, h)).copyTo(out.roi(new cv.Rect(w, h, w, h)))
-    mask.roi(new cv.Rect(w, 0, cols - w, h)).copyTo(out.roi(new cv.Rect(0, h, cols - w, h)))
-    mask.roi(new cv.Rect(0, h, w, rows - h)).copyTo(out.roi(new cv.Rect(w, 0, w, rows - h)))
-    mask.roi(new cv.Rect(w, h, cols - w, rows - h)).copyTo(out.roi(new cv.Rect(0, 0, cols - w, rows - h)))
-
+    swapQuadrants(cv, mask, out, rows, cols)
     return out
 }
 
