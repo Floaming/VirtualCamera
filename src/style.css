@@ -117,6 +117,80 @@ select:focus {
     box-shadow: var(--ring);
 }
 
+/* ---- 下拉：让浏览器接管绘制，才能给列表本身写样式（Chrome 135+） ---- */
+/* 老浏览器不认 appearance: base-select，整段被跳过，退回系统原生下拉 */
+
+@supports (appearance: base-select) {
+    select,
+    ::picker(select) {
+        appearance: base-select;
+    }
+
+    select {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding-right: 8px;
+        cursor: pointer;
+    }
+
+    /* 默认箭头只染色、跟着展开转半圈 */
+    select::picker-icon {
+        color: var(--dim);
+        margin-left: 2px;
+        transition: transform var(--t) var(--ease);
+    }
+
+    select:open::picker-icon {
+        transform: rotate(180deg);
+    }
+
+    select:hover:not(:disabled) {
+        background: #ececef;
+    }
+
+    /* 列表本体 */
+    ::picker(select) {
+        min-width: 132px;
+        margin-top: 6px;
+        padding: 5px;
+        max-height: 320px;
+        overflow-y: auto;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        background: var(--panel);
+        box-shadow: var(--shadow-hover);
+    }
+
+    option {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 10px;
+        border-radius: 8px;
+        background: transparent;
+        color: var(--text);
+        font-size: 12px;
+    }
+
+    option:hover,
+    option:focus-visible {
+        background: #f2f2f4;
+        outline: none;
+    }
+
+    option:checked {
+        background: rgba(0, 113, 227, 0.09);
+        color: var(--accent);
+    }
+
+    /* 选中打勾用浏览器自带的 ::checkmark，只调颜色，不再额外加一个 */
+    option::checkmark {
+        color: var(--accent);
+        font-size: 11px;
+    }
+}
+
 /* 滑块不要焦点外框：环会盖在轨道上，看着像多了一个蓝框 */
 input[type='range']:focus,
 input[type='range']:focus-visible {

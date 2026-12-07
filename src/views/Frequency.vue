@@ -269,8 +269,7 @@ onBeforeUnmount(() => {
             <div class="toolbar">
                 <div class="group">
                     <button class="file" @click="openFile">＋ 载入图片</button>
-                    <button @click="openSample('/img/pills.jpg')">药片</button>
-                    <button @click="openSample('/img/zidane.jpg')">人像</button>
+                    <button @click="openSample('/img/einstein.jpg')">爱因斯坦</button>
                 </div>
                 <div class="group">
                     <button :disabled="busy || !hasImage" @click="analyse">重新计算</button>
