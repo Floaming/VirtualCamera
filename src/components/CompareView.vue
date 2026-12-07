@@ -113,8 +113,6 @@ defineExpose({ set })
                 @pointerup="onUp"
                 @pointercancel="onUp"
             />
-            <span v-if="hasAfter" class="tag left">原图</span>
-            <span v-if="hasAfter" class="tag right">重建</span>
         </div>
 
         <div v-if="!has" class="empty">
@@ -160,26 +158,6 @@ defineExpose({ set })
 .split .stage {
     cursor: ew-resize;
     touch-action: none;
-}
-
-.tag {
-    position: absolute;
-    top: 8px;
-    padding: 3px 8px;
-    border-radius: var(--r-pill);
-    background: rgba(255, 255, 255, 0.86);
-    backdrop-filter: blur(10px);
-    font-size: 11px;
-    color: var(--text);
-    pointer-events: none;
-}
-
-.tag.left {
-    left: 8px;
-}
-
-.tag.right {
-    right: 8px;
 }
 
 .empty {

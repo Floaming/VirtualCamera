@@ -158,7 +158,7 @@ input[type='number'].num::-webkit-inner-spin-button {
 input[type='number']:focus,
 select:focus {
     border-color: var(--accent);
-    box-shadow: 0 0 0 3px rgba(0, 113, 227, 0.18);
+    box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / 0.18);
     outline: none;
 }
 

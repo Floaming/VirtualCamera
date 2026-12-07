@@ -141,8 +141,8 @@ defineExpose({ show, toPixel, setMarks, snapshot, el })
 
 .mini.on {
     color: var(--accent);
-    border-color: rgba(0, 113, 227, 0.35);
-    background: rgba(0, 113, 227, 0.08);
+    border-color: rgb(var(--accent-rgb) / 0.35);
+    background: rgb(var(--accent-rgb) / 0.08);
 }
 
 .danger {

@@ -233,7 +233,7 @@ function drawCutoff() {
 
     v.setMarks((ctx) => {
         ctx.save()
-        ctx.strokeStyle = 'rgba(0, 113, 227, 0.95)'
+        ctx.strokeStyle = '#2b74d4'
         ctx.lineWidth = 1.5
         ctx.setLineDash([7, 5])
         if (isBand.value) {
@@ -401,11 +401,11 @@ onBeforeUnmount(() => {
 
 .group .file {
     color: var(--accent);
-    background: rgba(0, 113, 227, 0.1);
+    background: rgb(var(--accent-rgb) / 0.1);
 }
 
 .group .file:hover:not(:disabled) {
-    background: rgba(0, 113, 227, 0.16);
+    background: rgb(var(--accent-rgb) / 0.16);
 }
 
 .panes {
@@ -560,7 +560,7 @@ onBeforeUnmount(() => {
 }
 
 .switch input:focus-visible + .track {
-    box-shadow: 0 0 0 3px rgba(0, 113, 227, 0.28);
+    box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / 0.25);
 }
 
 /* 滑块不要焦点外框：它会盖住轨道，看起来像个蓝框 */

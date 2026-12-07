@@ -718,7 +718,7 @@ button:disabled {
 .primary:hover:not(:disabled) {
     background: var(--accent-hover);
     border-color: transparent;
-    box-shadow: 0 6px 20px rgba(0, 113, 227, 0.4);
+    box-shadow: 0 6px 20px rgb(var(--accent-rgb) / 0.32);
 }
 
 .file {
@@ -878,12 +878,12 @@ button:disabled {
 
 /* 载入图片：浅蓝底，和两个示例按钮区分开 */
 .toolbar .file {
-    background: rgba(0, 113, 227, 0.1);
+    background: rgb(var(--accent-rgb) / 0.1);
     color: var(--accent);
 }
 
 .toolbar .file:hover {
-    background: rgba(0, 113, 227, 0.16);
+    background: rgb(var(--accent-rgb) / 0.16);
 }
 
 /* 右列底部：状态 + 运行 */
