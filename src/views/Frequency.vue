@@ -7,6 +7,7 @@ import {
     inverse,
     magnitudeView,
     makeFilter,
+    notchMask,
     type FilterKind,
     type FilterMode,
     type FilterSpec,
@@ -35,6 +36,11 @@ const mode = ref<FilterMode>('lowpass')
 const d0 = ref(60)
 const d1 = ref(40)
 const order = ref(2)
+
+// 陷波：在频谱上点几下，把那几个频点挖掉（去周期性条纹）
+const notchOn = ref(false)
+const notchR = ref(8)
+const notches = ref<{ x: number; y: number }[]>([])
 
 const isBand = computed(() => mode.value === 'bandpass' || mode.value === 'bandstop')
 
@@ -90,6 +96,7 @@ function drawInto(img: HTMLImageElement) {
     base.height = img.naturalHeight
     base.getContext('2d')!.drawImage(img, 0, 0)
     hasImage.value = true
+    notches.value = []
 }
 
 function openFile() {
@@ -189,7 +196,12 @@ function applyFilter() {
 
     try {
         const t0 = performance.now()
-        if (enabled.value) mask = makeFilter(cv, sp.rows, sp.cols, spec.value)
+        const holes = notches.value.map((n) => ({ ...n, r: notchR.value }))
+        if (enabled.value) {
+            mask = makeFilter(cv, sp.rows, sp.cols, { ...spec.value, notches: holes })
+        } else if (holes.length) {
+            mask = notchMask(cv, sp.rows, sp.cols, holes)
+        }
         const out = inverse(cv, sp, mask)
         const t1 = performance.now()
 
@@ -198,13 +210,9 @@ function applyFilter() {
         compare.value?.set(base, recon)
         showSpectrum(mask)
         info.value = { ...info.value, inv: `${(t1 - t0).toFixed(1)} ms` }
-        drawCutoff()
+        drawMarks()
 
-        say(
-            enabled.value
-                ? `已应用${labelOf()} · 半径 ${d0.value} · ${(t1 - t0).toFixed(1)} ms`
-                : `无滤波 · 往返误差 ${errSelf.value}`,
-        )
+        say(describe())
     } catch (e) {
         say('✗ ' + msgOf(e))
     } finally {
@@ -213,12 +221,24 @@ function applyFilter() {
     }
 }
 
-/** 在频谱图上画出截止范围（标记层，不碰图像数据） */
-function drawCutoff() {
+/** 状态栏文案：把"参数化滤波"和"陷波"两种来源分开说 */
+function describe() {
+    const parts: string[] = []
+    if (enabled.value) parts.push(`${labelOf()} · 半径 ${d0.value}`)
+    if (notches.value.length) parts.push(`陷波 ${notches.value.length} 处`)
+    try {
+        return parts.length ? `已应用${parts.join(' + ')}` : `无滤波 · 往返误差 ${errSelf.value}`
+    } catch {
+        return '完成'
+    }
+}
+
+/** 在频谱图上画截止范围与陷波点（标记层，不碰图像数据） */
+function drawMarks() {
     const v = specView.value
     const s = sp
     if (!v) return
-    if (!s || !enabled.value) {
+    if (!s || (!enabled.value && !notches.value.length)) {
         v.setMarks(null)
         return
     }
@@ -233,22 +253,50 @@ function drawCutoff() {
 
     v.setMarks((ctx) => {
         ctx.save()
-        ctx.strokeStyle = '#2b74d4'
+        if (enabled.value) {
+            ctx.strokeStyle = '#2b74d4'
+            ctx.lineWidth = 1.5
+            ctx.setLineDash([7, 5])
+            if (isBand.value) {
+                const half = d1.value / 2
+                ring(ctx, d0.value - half)
+                ring(ctx, d0.value + half)
+            } else {
+                ring(ctx, d0.value)
+            }
+        }
+        // 陷波点：实线小圆，红一点以区别于截止圈
+        ctx.strokeStyle = '#e5484d'
         ctx.lineWidth = 1.5
-        ctx.setLineDash([7, 5])
-        if (isBand.value) {
-            const half = d1.value / 2
-            ring(ctx, d0.value - half)
-            ring(ctx, d0.value + half)
-        } else {
-            ring(ctx, d0.value)
+        ctx.setLineDash([])
+        for (const n of notches.value) {
+            ctx.beginPath()
+            ctx.arc(n.x, n.y, Math.max(2, notchR.value), 0, Math.PI * 2)
+            ctx.stroke()
         }
         ctx.restore()
     })
 }
 
+/** 频谱上点一下：附近有点就删掉，没有就加一个（点两次即可撤销） */
+function onSpectrumPoint(p: { x: number; y: number }) {
+    if (!notchOn.value || !sp) return
+    const hit = notches.value.findIndex(
+        (n) => Math.hypot(n.x - p.x, n.y - p.y) <= Math.max(4, notchR.value),
+    )
+    if (hit >= 0) notches.value.splice(hit, 1)
+    else notches.value.push({ x: Math.round(p.x), y: Math.round(p.y) })
+    applyFilter()
+}
+
+function clearNotches() {
+    if (!notches.value.length) return
+    notches.value = []
+    applyFilter()
+}
+
 let timer: number | undefined
-watch([enabled, kind, mode, d0, d1, order], () => {
+watch([enabled, kind, mode, d0, d1, order, notchR], () => {
     window.clearTimeout(timer)
     timer = window.setTimeout(() => {
         if (busy.value || !sp) return
@@ -278,7 +326,11 @@ onBeforeUnmount(() => {
 
             <div class="panes">
                 <CompareView ref="compare" />
-                <CanvasViewer ref="specView" />
+                <CanvasViewer
+                    ref="specView"
+                    :picking="notchOn"
+                    @point="onSpectrumPoint"
+                />
             </div>
         </section>
 
@@ -331,8 +383,29 @@ onBeforeUnmount(() => {
                 </div>
             </div>
 
+            <div class="barBlock notch">
+                <h3>陷波 <span class="cap muted">点频谱添加 / 点已有点删除</span></h3>
+                <div class="ctls">
+                    <label class="switch" :class="{ on: notchOn }">
+                        <input v-model="notchOn" type="checkbox" />
+                        <span class="track" aria-hidden="true"></span>
+                        <span class="stxt">{{ notchOn ? '开' : '关' }}</span>
+                    </label>
+
+                    <label class="ctl wide">
+                        <span class="cap">半径</span>
+                        <input v-model.number="notchR" type="range" min="2" max="40" step="1" />
+                        <input v-model.number="notchR" type="number" min="2" max="40" step="1" />
+                    </label>
+
+                    <span class="cap muted">{{ notches.length }} 处</span>
+                    <button class="mini" :disabled="!notches.length" @click="clearNotches">
+                        清除
+                    </button>
+                </div>
+            </div>
+
             <div class="barBlock stats">
-                <h3>数据</h3>
                 <dl class="rows">
                     <div><dt>原图</dt><dd>{{ info.src }}</dd></div>
                     <div><dt>频谱</dt><dd>{{ info.pad }}</dd></div>
@@ -422,9 +495,9 @@ onBeforeUnmount(() => {
 
 .bar {
     display: grid;
-    grid-template-columns: 1fr auto;
+    grid-template-columns: minmax(0, 1fr) auto auto;
     align-items: start;
-    gap: 10px 32px;
+    gap: 10px 28px;
     flex: none;
     padding: 12px 20px 14px;
     background: var(--panel);
@@ -448,6 +521,7 @@ onBeforeUnmount(() => {
     flex-direction: column;
     align-items: flex-end;
     gap: 6px;
+    justify-self: end;
 }
 
 .filters {
