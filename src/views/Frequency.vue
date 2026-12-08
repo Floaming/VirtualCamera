@@ -321,45 +321,48 @@ function describe() {
 /** 在频谱图上画截止圈与手绘图形的轮廓（标记层，不碰图像数据） */
 function drawMarks() {
     const v = specView.value
-    const s = sp
     if (!v) return
-    if (!s || (!enabled.value && !shapes.value.length && !draft.value)) {
+    if (!sp || (!enabled.value && !shapes.value.length && !draft.value)) {
         v.setMarks(null)
         return
     }
+    v.setMarks(paintMarks)
+}
 
+/** 标记层的实际绘制；导出频谱图时也用同一个函数，保证所见即所得 */
+function paintMarks(ctx: CanvasRenderingContext2D) {
+    const s = sp
+    if (!s) return
     const cx = s.cols / 2
     const cy = s.rows / 2
     const all = draft.value ? [...shapes.value, draft.value] : shapes.value
     const color = invert.value ? '#2b74d4' : '#e5484d'
 
-    v.setMarks((ctx) => {
-        ctx.save()
-        if (enabled.value) {
-            ctx.strokeStyle = '#2b74d4'
-            ctx.lineWidth = 1.5
-            ctx.setLineDash([7, 5])
-            const ring = (r: number) => {
-                ctx.beginPath()
-                ctx.arc(cx, cy, Math.max(1, r), 0, Math.PI * 2)
-                ctx.stroke()
-            }
-            if (isBand.value) {
-                const half = d1.value / 2
-                ring(d0.value - half)
-                ring(d0.value + half)
-            } else {
-                ring(d0.value)
-            }
-        }
-
-        // 手绘图形：红色=挡掉，蓝色=保留（反相）
-        ctx.strokeStyle = color
+    ctx.save()
+    if (enabled.value) {
+        ctx.strokeStyle = '#2b74d4'
         ctx.lineWidth = 1.5
-        ctx.setLineDash([4, 3])
-        for (const sh of all) outlineShape(ctx, sh)
-        ctx.restore()
-    })
+        ctx.setLineDash([7, 5])
+        const ring = (r: number) => {
+            ctx.beginPath()
+            ctx.arc(cx, cy, Math.max(1, r), 0, Math.PI * 2)
+            ctx.stroke()
+        }
+        if (isBand.value) {
+            const half = d1.value / 2
+            ring(d0.value - half)
+            ring(d0.value + half)
+        } else {
+            ring(d0.value)
+        }
+    }
+
+    // 手绘图形：红色=挡掉，蓝色=保留（反相）
+    ctx.strokeStyle = color
+    ctx.lineWidth = 1.5
+    ctx.setLineDash([4, 3])
+    for (const sh of all) outlineShape(ctx, sh)
+    ctx.restore()
 }
 
 function outlineShape(ctx: CanvasRenderingContext2D, sh: Shape) {
@@ -421,6 +424,40 @@ function clearShapes() {
     applyFilter()
 }
 
+/** 文件名用的本地时间戳，和 workbench 保持一致 */
+function stamp() {
+    const d = new Date()
+    const p = (n: number) => String(n).padStart(2, '0')
+    return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`
+}
+
+function download(canvas: HTMLCanvasElement, tag: string, what: string) {
+    const url = canvas.toDataURL('image/png')
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${tag}-${stamp()}.png`
+    a.click()
+    say(`已保存${what} PNG（${canvas.width}×${canvas.height}）`)
+}
+
+/** 重建结果：取 recon 画布的原始像素，不带任何标记 */
+function saveRecon() {
+    if (!hasImage.value) return
+    download(recon, 'freq-recon', '重建图')
+}
+
+/** 频谱图：带上截止圈和手绘轮廓，方便贴到文档里说明做了什么 */
+function saveSpectrum() {
+    if (!sp) return
+    const tmp = document.createElement('canvas')
+    tmp.width = specCanvas.width
+    tmp.height = specCanvas.height
+    const ctx = tmp.getContext('2d')!
+    ctx.drawImage(specCanvas, 0, 0)
+    paintMarks(ctx)
+    download(tmp, 'freq-spectrum', '频谱图')
+}
+
 let timer: number | undefined
 watch([enabled, kind, mode, d0, d1, order, invert], () => {
     window.clearTimeout(timer)
@@ -446,6 +483,8 @@ onBeforeUnmount(() => {
                     <button @click="openSample('/img/einstein.jpg')">爱因斯坦</button>
                 </div>
                 <div class="group">
+                    <button :disabled="!hasImage" @click="saveRecon">保存重建</button>
+                    <button :disabled="!sp" @click="saveSpectrum">保存频谱</button>
                     <button :disabled="busy || !hasImage" @click="analyse">重新计算</button>
                 </div>
             </div>
