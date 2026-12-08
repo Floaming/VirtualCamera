@@ -7,6 +7,7 @@ import {
     inverse,
     magnitudeView,
     makeFilter,
+    unshift,
     type FilterKind,
     type FilterMode,
     type FilterSpec,
@@ -36,6 +37,13 @@ const d0 = ref(60)
 const d1 = ref(40)
 const order = ref(2)
 
+// 手绘掩膜：画在离屏 canvas 上（白=保留，黑=挡掉），和参数化掩膜相乘后一起用
+const painting = ref(false)
+const tool = ref<'brush' | 'eraser'>('brush')
+const brush = ref(14)
+const hasMask = ref(false)
+const maskCanvas = document.createElement('canvas')
+
 const isBand = computed(() => mode.value === 'bandpass' || mode.value === 'bandstop')
 
 const spec = computed<FilterSpec>(() => ({
@@ -61,6 +69,7 @@ const MODE_LABEL: Record<FilterMode, string> = {
 let sp: Spectrum | null = null
 let cvRef: any = null
 let applying = false
+let pending = false
 const errSelf = ref('—')
 
 /** OpenCV 抛的是异常对象指针（number），要解出来才有可读信息 */
@@ -90,6 +99,8 @@ function drawInto(img: HTMLImageElement) {
     base.height = img.naturalHeight
     base.getContext('2d')!.drawImage(img, 0, 0)
     hasImage.value = true
+    // 换图就清掉上一张的手绘
+    if (maskCanvas.width) resetMask()
 }
 
 function openFile() {
@@ -142,6 +153,7 @@ async function analyse() {
         sp = forward(cv, gray)
         const t1 = performance.now()
 
+        ensureMask()
         showSpectrum(null)
 
         // 完整性自检：不滤波时往返必须还原
@@ -180,16 +192,131 @@ function showSpectrum(mask: any) {
     specView.value?.show(specCanvas)
 }
 
+/* ---- 手绘掩膜 ---- */
+
+/** 频谱尺寸可能变（换图后重新补齐），尺寸不对就重建 */
+function ensureMask() {
+    if (!sp) return
+    if (maskCanvas.width === sp.cols && maskCanvas.height === sp.rows) return
+    maskCanvas.width = sp.cols
+    maskCanvas.height = sp.rows
+    resetMask()
+}
+
+function resetMask() {
+    const ctx = maskCanvas.getContext('2d')!
+    ctx.fillStyle = '#fff'
+    ctx.fillRect(0, 0, maskCanvas.width, maskCanvas.height)
+    hasMask.value = false
+}
+
+function clearMask() {
+    resetMask()
+    applyFilter()
+}
+
+/** 在掩膜上点一笔；橡皮就是把白画回去 */
+let last: { x: number; y: number } | null = null
+
+function paintAt(x: number, y: number) {
+    const ctx = maskCanvas.getContext('2d')!
+    const color = tool.value === 'eraser' ? '#fff' : '#000'
+    const r = Math.max(1, brush.value / 2)
+
+    // 拖动时两点之间补一条线，不然快速划过会变成一串断点
+    if (last) {
+        ctx.strokeStyle = color
+        ctx.lineWidth = r * 2
+        ctx.lineCap = 'round'
+        ctx.beginPath()
+        ctx.moveTo(last.x, last.y)
+        ctx.lineTo(x, y)
+        ctx.stroke()
+    }
+
+    ctx.fillStyle = color
+    ctx.beginPath()
+    ctx.arc(x, y, r, 0, Math.PI * 2)
+    ctx.fill()
+
+    last = { x, y }
+    hasMask.value = true
+}
+
+/** 把 canvas 上的掩膜转成 unshift 之前的 CV_32FC2（两通道同值） */
+function maskFromCanvas(cv: any): any | null {
+    if (!hasMask.value || !sp) return null
+    const rgba = cv.imread(maskCanvas)
+    const gray = new cv.Mat()
+    cv.cvtColor(rgba, gray, cv.COLOR_RGBA2GRAY) // 白 255 / 黑 0
+
+    const f = new cv.Mat()
+    gray.convertTo(f, cv.CV_32F, 1 / 255) // 0–1
+
+    const planes = new cv.MatVector()
+    planes.push_back(f)
+    planes.push_back(f)
+    const both = new cv.Mat()
+    cv.merge(planes, both)
+
+    const shifted = unshift(cv, both) // 中心化坐标 → dft 布局
+
+    rgba.delete()
+    gray.delete()
+    f.delete()
+    planes.delete()
+    both.delete()
+    return shifted
+}
+
+/** 预览节流：拖动时不至于每个指针事件都重算一遍 */
+let previewTimer: number | undefined
+
+function schedulePreview() {
+    window.clearTimeout(previewTimer)
+    previewTimer = window.setTimeout(() => applyFilter(), 90)
+}
+
+function onDrag(p: { x: number; y: number }) {
+    if (!painting.value || !sp) return
+    paintAt(p.x, p.y)
+    schedulePreview()
+}
+
+function onDragEnd() {
+    if (!painting.value) return
+    last = null
+    window.clearTimeout(previewTimer)
+    applyFilter()
+}
+
 /** 只重跑"乘掩膜 + 逆变换"，正变换结果缓存着 */
 function applyFilter() {
     const cv = cvRef
-    if (!cv || !sp || applying) return
+    if (!cv || !sp) return
+    // 上一次还没算完：记一笔，算完再补一次，免得拖动最后一下被丢掉
+    if (applying) {
+        pending = true
+        return
+    }
     applying = true
     let mask: any = null
 
     try {
         const t0 = performance.now()
         if (enabled.value) mask = makeFilter(cv, sp.rows, sp.cols, spec.value)
+
+        // 手绘掩膜与参数化掩膜相乘：两条路都能表达"挡哪里"
+        const manual = maskFromCanvas(cv)
+        if (manual) {
+            if (mask) {
+                cv.multiply(mask, manual, mask)
+                manual.delete()
+            } else {
+                mask = manual
+            }
+        }
+
         const out = inverse(cv, sp, mask)
         const t1 = performance.now()
 
@@ -200,16 +327,23 @@ function applyFilter() {
         info.value = { ...info.value, inv: `${(t1 - t0).toFixed(1)} ms` }
         drawCutoff()
 
-        say(
-            enabled.value
-                ? `已应用${labelOf()} · 半径 ${d0.value} · ${(t1 - t0).toFixed(1)} ms`
-                : `无滤波 · 往返误差 ${errSelf.value}`,
-        )
+        if (!enabled.value && !hasMask.value) {
+            say(`无滤波 · 往返误差 ${errSelf.value}`)
+        } else {
+            const parts: string[] = []
+            if (enabled.value) parts.push(`${labelOf()} · 半径 ${d0.value}`)
+            if (hasMask.value) parts.push('手绘掩膜')
+            say(`已应用${parts.join(' × ')} · ${(t1 - t0).toFixed(1)} ms`)
+        }
     } catch (e) {
         say('✗ ' + msgOf(e))
     } finally {
         mask?.delete()
         applying = false
+        if (pending) {
+            pending = false
+            applyFilter()
+        }
     }
 }
 
@@ -278,7 +412,12 @@ onBeforeUnmount(() => {
 
             <div class="panes">
                 <CompareView ref="compare" />
-                <CanvasViewer ref="specView" />
+                <CanvasViewer
+                    ref="specView"
+                    :drawing="painting"
+                    @drag="onDrag"
+                    @drag-end="onDragEnd"
+                />
             </div>
         </section>
 
@@ -328,6 +467,30 @@ onBeforeUnmount(() => {
                         <input v-model.number="order" type="range" min="1" max="6" step="1" />
                         <input v-model.number="order" type="number" min="1" max="6" step="1" />
                     </label>
+                </div>
+
+                <div class="ctls second">
+                    <label class="switch" :class="{ on: painting }">
+                        <input v-model="painting" type="checkbox" :disabled="!hasImage" />
+                        <span class="track" aria-hidden="true"></span>
+                        <span class="stxt">手绘</span>
+                    </label>
+
+                    <label class="ctl" :class="{ off: !painting }">
+                        <span class="cap">工具</span>
+                        <select v-model="tool" :disabled="!painting">
+                            <option value="brush">画笔</option>
+                            <option value="eraser">橡皮</option>
+                        </select>
+                    </label>
+
+                    <label class="ctl wide" :class="{ off: !painting }">
+                        <span class="cap">粗细</span>
+                        <input v-model.number="brush" type="range" min="2" max="60" step="1" :disabled="!painting" />
+                        <input v-model.number="brush" type="number" min="2" max="60" step="1" :disabled="!painting" />
+                    </label>
+
+                    <button class="mini" :disabled="!hasMask" @click="clearMask">清除手绘</button>
                 </div>
             </div>
 
@@ -459,6 +622,23 @@ onBeforeUnmount(() => {
     align-items: flex-end;
     flex-wrap: wrap;
     gap: 8px 14px;
+}
+
+/* 手绘那一行：和上面留一点距离，视觉上分成"参数化 / 手绘"两组 */
+.ctls.second {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+}
+
+.ctls .mini {
+    height: 26px;
+    padding: 0 12px;
+    font-size: 12px;
+}
+
+.ctl.off {
+    opacity: 0.45;
 }
 
 .ctl {
