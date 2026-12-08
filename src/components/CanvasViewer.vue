@@ -1,8 +1,12 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 
-defineProps<{ picking?: boolean }>()
-const emit = defineEmits<{ (e: 'point', p: { x: number; y: number }): void }>()
+type Pt = { x: number; y: number }
+
+const props = defineProps<{ picking?: boolean }>()
+const emit = defineEmits<{
+    (e: 'draw', g: { start: Pt; end: Pt; done: boolean }): void
+}>()
 
 const el = ref<HTMLCanvasElement | null>(null)
 const has = ref(false)
@@ -47,9 +51,30 @@ function toPixel(e: MouseEvent): { x: number; y: number } {
     }
 }
 
-function onClick(e: MouseEvent) {
-    if (!has.value) return
-    emit('point', toPixel(e))
+// 拖拽手势：按下记起点，移动发中间态，抬起发完成态
+// 单击就是 start === end 的拖拽，圆/点共用一条路径
+let startPt: Pt | null = null
+
+function onDown(e: PointerEvent) {
+    if (!has.value || !props.picking) return
+    startPt = toPixel(e)
+    el.value?.setPointerCapture(e.pointerId)
+    emit('draw', { start: startPt, end: startPt, done: false })
+}
+
+function onMove(e: PointerEvent) {
+    if (!startPt) return
+    emit('draw', { start: startPt, end: toPixel(e), done: false })
+}
+
+function onUp(e: PointerEvent) {
+    if (!startPt) return
+    const start = startPt
+    startPt = null
+    if (el.value?.hasPointerCapture(e.pointerId)) {
+        el.value.releasePointerCapture(e.pointerId)
+    }
+    emit('draw', { start, end: toPixel(e), done: true })
 }
 
 // 导出当前这一帧：用 PNG，无损，测量结果不会因为再压缩而偏移
@@ -65,7 +90,16 @@ defineExpose({ show, toPixel, setMarks, snapshot, el })
 
 <template>
     <div class="viewer">
-        <canvas v-show="has" ref="el" class="stage" :class="{ picking }" @click="onClick" />
+        <canvas
+            v-show="has"
+            ref="el"
+            class="stage"
+            :class="{ picking }"
+            @pointerdown="onDown"
+            @pointermove="onMove"
+            @pointerup="onUp"
+            @pointercancel="onUp"
+        />
 
         <div v-if="!has" class="empty">
             <svg viewBox="0 0 24 24" aria-hidden="true">

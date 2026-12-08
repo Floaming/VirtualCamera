@@ -7,7 +7,7 @@ import {
     inverse,
     magnitudeView,
     makeFilter,
-    notchMask,
+    unshift,
     type FilterKind,
     type FilterMode,
     type FilterSpec,
@@ -37,10 +37,22 @@ const d0 = ref(60)
 const d1 = ref(40)
 const order = ref(2)
 
-// 陷波：在频谱上点几下，把那几个频点挖掉（去周期性条纹）
-const notchOn = ref(false)
-const notchR = ref(8)
-const notches = ref<{ x: number; y: number }[]>([])
+// 掩膜：在频谱上画圆 / 线 / 矩形，画到的地方挡掉；
+// 勾「反相」则反过来——只保留画到的地方（等于手工做一个带通）
+type Shape = {
+    tool: 'circle' | 'line' | 'rect'
+    x0: number
+    y0: number
+    x1: number
+    y1: number
+    thick: number
+}
+const shapes = ref<Shape[]>([])
+const draft = ref<Shape | null>(null)
+const tool = ref<Shape['tool']>('circle')
+const thick = ref(8)
+const invert = ref(false)
+const maskCanvas = document.createElement('canvas')
 
 const isBand = computed(() => mode.value === 'bandpass' || mode.value === 'bandstop')
 
@@ -96,7 +108,7 @@ function drawInto(img: HTMLImageElement) {
     base.height = img.naturalHeight
     base.getContext('2d')!.drawImage(img, 0, 0)
     hasImage.value = true
-    notches.value = []
+    shapes.value = []
 }
 
 function openFile() {
@@ -193,15 +205,27 @@ function applyFilter() {
     if (!cv || !sp || applying) return
     applying = true
     let mask: any = null
+    let drawn: any = null
 
     try {
         const t0 = performance.now()
-        const holes = notches.value.map((n) => ({ ...n, r: notchR.value }))
+        if (shapes.value.length) drawn = shapeMask(cv)
         if (enabled.value) {
-            mask = makeFilter(cv, sp.rows, sp.cols, { ...spec.value, notches: holes })
-        } else if (holes.length) {
-            mask = notchMask(cv, sp.rows, sp.cols, holes)
+            const base = makeFilter(cv, sp.rows, sp.cols, spec.value)
+            if (drawn) {
+                mask = new cv.Mat()
+                cv.multiply(base, drawn, mask)
+                base.delete()
+                drawn.delete()
+                drawn = null
+            } else {
+                mask = base
+            }
+        } else {
+            mask = drawn
+            drawn = null
         }
+
         const out = inverse(cv, sp, mask)
         const t1 = performance.now()
 
@@ -216,40 +240,98 @@ function applyFilter() {
     } catch (e) {
         say('✗ ' + msgOf(e))
     } finally {
+        drawn?.delete()
         mask?.delete()
         applying = false
     }
 }
 
-/** 状态栏文案：把"参数化滤波"和"陷波"两种来源分开说 */
+/** 把画出来的形状烘成一张 0/1 掩膜；反相时黑白对调 */
+function shapeMask(cv: any) {
+    const s = sp!
+    maskCanvas.width = s.cols
+    maskCanvas.height = s.rows
+    const ctx = maskCanvas.getContext('2d')!
+    // 不反相：白底黑图（画到的地方被挡掉）
+    // 反相：黑底白图（只保留画到的地方）
+    ctx.fillStyle = invert.value ? '#000' : '#fff'
+    ctx.fillRect(0, 0, s.cols, s.rows)
+    ctx.fillStyle = ctx.strokeStyle = invert.value ? '#fff' : '#000'
+    for (const sh of shapes.value) paintShape(ctx, sh)
+
+    const rgba = cv.imread(maskCanvas)
+    const gray = new cv.Mat()
+    cv.cvtColor(rgba, gray, cv.COLOR_RGBA2GRAY)
+    const f32 = new cv.Mat()
+    gray.convertTo(f32, cv.CV_32F, 1 / 255)
+
+    const parts = new cv.MatVector()
+    const copy = f32.clone()
+    parts.push_back(f32)
+    parts.push_back(copy)
+    const centered = new cv.Mat()
+    cv.merge(parts, centered)
+
+    // 画布是中心化的（DC 在中间），乘法和逆变换要未移位布局
+    const out = unshift(cv, centered)
+
+    rgba.delete()
+    gray.delete()
+    f32.delete()
+    copy.delete()
+    parts.delete()
+    centered.delete()
+    return out
+}
+
+/** 在掩膜画布上画一个图形 */
+function paintShape(ctx: CanvasRenderingContext2D, sh: Shape) {
+    const { x0, y0, x1, y1 } = sh
+    const t = Math.max(1, sh.thick)
+    if (sh.tool === 'rect') {
+        ctx.fillRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0))
+        return
+    }
+    if (sh.tool === 'line') {
+        ctx.lineWidth = t
+        ctx.lineCap = 'round'
+        ctx.beginPath()
+        ctx.moveTo(x0, y0)
+        ctx.lineTo(x1, y1)
+        ctx.stroke()
+        return
+    }
+    // 圆：拖动距离是半径，单击（没拖）就是一个笔刷大小的圆点
+    const r = Math.max(1, Math.hypot(x1 - x0, y1 - y0), t / 2)
+    ctx.beginPath()
+    ctx.arc(x0, y0, r, 0, Math.PI * 2)
+    ctx.fill()
+}
+
+/** 状态栏文案：把"参数化滤波"和"手绘掩膜"两种来源分开说 */
 function describe() {
     const parts: string[] = []
     if (enabled.value) parts.push(`${labelOf()} · 半径 ${d0.value}`)
-    if (notches.value.length) parts.push(`陷波 ${notches.value.length} 处`)
-    try {
-        return parts.length ? `已应用${parts.join(' + ')}` : `无滤波 · 往返误差 ${errSelf.value}`
-    } catch {
-        return '完成'
+    if (shapes.value.length) {
+        parts.push(`掩膜 ${shapes.value.length} 处${invert.value ? '（反相）' : ''}`)
     }
+    return parts.length ? `已应用${parts.join(' + ')}` : `无滤波 · 往返误差 ${errSelf.value}`
 }
 
-/** 在频谱图上画截止范围与陷波点（标记层，不碰图像数据） */
+/** 在频谱图上画截止圈与手绘图形的轮廓（标记层，不碰图像数据） */
 function drawMarks() {
     const v = specView.value
     const s = sp
     if (!v) return
-    if (!s || (!enabled.value && !notches.value.length)) {
+    if (!s || (!enabled.value && !shapes.value.length && !draft.value)) {
         v.setMarks(null)
         return
     }
 
     const cx = s.cols / 2
     const cy = s.rows / 2
-    const ring = (ctx: CanvasRenderingContext2D, r: number) => {
-        ctx.beginPath()
-        ctx.arc(cx, cy, Math.max(1, r), 0, Math.PI * 2)
-        ctx.stroke()
-    }
+    const all = draft.value ? [...shapes.value, draft.value] : shapes.value
+    const color = invert.value ? '#2b74d4' : '#e5484d'
 
     v.setMarks((ctx) => {
         ctx.save()
@@ -257,46 +339,90 @@ function drawMarks() {
             ctx.strokeStyle = '#2b74d4'
             ctx.lineWidth = 1.5
             ctx.setLineDash([7, 5])
+            const ring = (r: number) => {
+                ctx.beginPath()
+                ctx.arc(cx, cy, Math.max(1, r), 0, Math.PI * 2)
+                ctx.stroke()
+            }
             if (isBand.value) {
                 const half = d1.value / 2
-                ring(ctx, d0.value - half)
-                ring(ctx, d0.value + half)
+                ring(d0.value - half)
+                ring(d0.value + half)
             } else {
-                ring(ctx, d0.value)
+                ring(d0.value)
             }
         }
-        // 陷波点：实线小圆，红一点以区别于截止圈
-        ctx.strokeStyle = '#e5484d'
+
+        // 手绘图形：红色=挡掉，蓝色=保留（反相）
+        ctx.strokeStyle = color
         ctx.lineWidth = 1.5
-        ctx.setLineDash([])
-        for (const n of notches.value) {
-            ctx.beginPath()
-            ctx.arc(n.x, n.y, Math.max(2, notchR.value), 0, Math.PI * 2)
-            ctx.stroke()
-        }
+        ctx.setLineDash([4, 3])
+        for (const sh of all) outlineShape(ctx, sh)
         ctx.restore()
     })
 }
 
-/** 频谱上点一下：附近有点就删掉，没有就加一个（点两次即可撤销） */
-function onSpectrumPoint(p: { x: number; y: number }) {
-    if (!notchOn.value || !sp) return
-    const hit = notches.value.findIndex(
-        (n) => Math.hypot(n.x - p.x, n.y - p.y) <= Math.max(4, notchR.value),
-    )
-    if (hit >= 0) notches.value.splice(hit, 1)
-    else notches.value.push({ x: Math.round(p.x), y: Math.round(p.y) })
+function outlineShape(ctx: CanvasRenderingContext2D, sh: Shape) {
+    const { x0, y0, x1, y1 } = sh
+    const t = Math.max(1, sh.thick)
+    if (sh.tool === 'rect') {
+        ctx.strokeRect(
+            Math.min(x0, x1),
+            Math.min(y0, y1),
+            Math.abs(x1 - x0),
+            Math.abs(y1 - y0),
+        )
+        return
+    }
+    if (sh.tool === 'line') {
+        ctx.beginPath()
+        ctx.moveTo(x0, y0)
+        ctx.lineTo(x1, y1)
+        ctx.stroke()
+        return
+    }
+    const r = Math.max(1, Math.hypot(x1 - x0, y1 - y0), t / 2)
+    ctx.beginPath()
+    ctx.arc(x0, y0, r, 0, Math.PI * 2)
+    ctx.stroke()
+}
+
+/** 频谱上拖出一个图形；拖动中只画轮廓，抬手才算数 */
+function onDraw(g: { start: { x: number; y: number }; end: { x: number; y: number }; done: boolean }) {
+    if (!sp) return
+    const sh: Shape = {
+        tool: tool.value,
+        x0: g.start.x,
+        y0: g.start.y,
+        x1: g.end.x,
+        y1: g.end.y,
+        thick: thick.value,
+    }
+
+    if (!g.done) {
+        draft.value = sh
+        drawMarks()
+        return
+    }
+
+    draft.value = null
+    // 圆允许单击（画个点），线/矩形拖得太短就当误触
+    if (sh.tool !== 'circle' && Math.hypot(sh.x1 - sh.x0, sh.y1 - sh.y0) < 3) {
+        drawMarks()
+        return
+    }
+    shapes.value = [...shapes.value, sh]
     applyFilter()
 }
 
-function clearNotches() {
-    if (!notches.value.length) return
-    notches.value = []
+function clearShapes() {
+    if (!shapes.value.length) return
+    shapes.value = []
     applyFilter()
 }
 
 let timer: number | undefined
-watch([enabled, kind, mode, d0, d1, order, notchR], () => {
+watch([enabled, kind, mode, d0, d1, order, invert], () => {
     window.clearTimeout(timer)
     timer = window.setTimeout(() => {
         if (busy.value || !sp) return
@@ -328,8 +454,8 @@ onBeforeUnmount(() => {
                 <CompareView ref="compare" />
                 <CanvasViewer
                     ref="specView"
-                    :picking="notchOn"
-                    @point="onSpectrumPoint"
+                    :picking="true"
+                    @draw="onDraw"
                 />
             </div>
         </section>
@@ -383,25 +509,35 @@ onBeforeUnmount(() => {
                 </div>
             </div>
 
-            <div class="barBlock notch">
-                <h3>陷波 <span class="cap muted">点频谱添加 / 点已有点删除</span></h3>
-                <div class="ctls">
-                    <label class="switch" :class="{ on: notchOn }">
-                        <input v-model="notchOn" type="checkbox" />
-                        <span class="track" aria-hidden="true"></span>
-                        <span class="stxt">{{ notchOn ? '开' : '关' }}</span>
+            <div class="barBlock draw">
+                <h3>
+                    <span>手绘掩膜</span>
+                    <span class="cap muted">在频谱上拖动绘制</span>
+                    <span class="fill"></span>
+                    <label class="check">
+                        <input v-model="invert" type="checkbox" />
+                        <span>反相</span>
                     </label>
-
-                    <label class="ctl wide">
-                        <span class="cap">半径</span>
-                        <input v-model.number="notchR" type="range" min="2" max="40" step="1" />
-                        <input v-model.number="notchR" type="number" min="2" max="40" step="1" />
-                    </label>
-
-                    <span class="cap muted">{{ notches.length }} 处</span>
-                    <button class="mini" :disabled="!notches.length" @click="clearNotches">
+                    <span class="cap muted">{{ shapes.length }} 个</span>
+                    <button class="mini" :disabled="!shapes.length" @click="clearShapes">
                         清除
                     </button>
+                </h3>
+                <div class="ctls">
+                    <div class="segs" role="radiogroup" aria-label="绘制工具">
+                        <button
+                            :class="{ on: tool === 'circle' }"
+                            @click="tool = 'circle'"
+                        >圆</button>
+                        <button :class="{ on: tool === 'line' }" @click="tool = 'line'">线</button>
+                        <button :class="{ on: tool === 'rect' }" @click="tool = 'rect'">矩形</button>
+                    </div>
+
+                    <label class="ctl wide">
+                        <span class="cap">{{ tool === 'line' ? '线宽' : '笔刷' }}</span>
+                        <input v-model.number="thick" type="range" min="2" max="60" step="1" />
+                        <input v-model.number="thick" type="number" min="2" max="60" step="1" />
+                    </label>
                 </div>
             </div>
 
@@ -510,10 +646,17 @@ onBeforeUnmount(() => {
 }
 
 .barBlock h3 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     margin: 0 0 6px;
     font-size: 11px;
     font-weight: 500;
     color: var(--dim);
+}
+
+.barBlock h3 .fill {
+    flex: 1;
 }
 
 .stats {
@@ -642,6 +785,53 @@ onBeforeUnmount(() => {
 .ctl input[type='range']:focus-visible {
     outline: none;
     box-shadow: none;
+}
+
+/* 工具切换：三段胶囊（圆 / 线 / 矩形） */
+.segs {
+    display: inline-flex;
+    gap: 2px;
+    padding: 2px;
+    background: #f0f0f2;
+    border-radius: var(--r-input);
+}
+
+.segs button {
+    height: 26px;
+    padding: 0 10px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    box-shadow: none;
+    font-size: 12px;
+    color: var(--dim);
+}
+
+.segs button:hover:not(.on) {
+    color: var(--text);
+}
+
+.segs button.on {
+    background: #fff;
+    color: var(--text);
+    font-weight: 500;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+
+.check {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    color: var(--dim);
+    cursor: pointer;
+}
+
+.check input {
+    width: 14px;
+    height: 14px;
+    accent-color: var(--accent);
+    cursor: pointer;
 }
 
 .rows {
