@@ -1,12 +1,8 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 
-const props = defineProps<{ picking?: boolean; drawing?: boolean }>()
-const emit = defineEmits<{
-    (e: 'point', p: { x: number; y: number }): void
-    (e: 'drag', p: { x: number; y: number }): void
-    (e: 'dragEnd'): void
-}>()
+defineProps<{ picking?: boolean }>()
+const emit = defineEmits<{ (e: 'point', p: { x: number; y: number }): void }>()
 
 const el = ref<HTMLCanvasElement | null>(null)
 const has = ref(false)
@@ -52,35 +48,8 @@ function toPixel(e: MouseEvent): { x: number; y: number } {
 }
 
 function onClick(e: MouseEvent) {
-    if (!has.value || props.drawing) return
+    if (!has.value) return
     emit('point', toPixel(e))
-}
-
-// 拖动：按住就连续上报像素坐标，用来在频谱上画掩膜
-let dragging = false
-
-function onDown(e: PointerEvent) {
-    if (!has.value || !props.drawing) return
-    dragging = true
-    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
-    emit('drag', toPixel(e))
-    e.preventDefault()
-}
-
-function onMove(e: PointerEvent) {
-    if (!dragging) return
-    emit('drag', toPixel(e))
-}
-
-function onUp(e: PointerEvent) {
-    if (!dragging) return
-    dragging = false
-    try {
-        ;(e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId)
-    } catch {
-        /* 指针已经丢了就无所谓 */
-    }
-    emit('dragEnd')
 }
 
 // 导出当前这一帧：用 PNG，无损，测量结果不会因为再压缩而偏移
@@ -96,17 +65,7 @@ defineExpose({ show, toPixel, setMarks, snapshot, el })
 
 <template>
     <div class="viewer">
-        <canvas
-            v-show="has"
-            ref="el"
-            class="stage"
-            :class="{ picking, draw: drawing }"
-            @click="onClick"
-            @pointerdown="onDown"
-            @pointermove="onMove"
-            @pointerup="onUp"
-            @pointercancel="onUp"
-        />
+        <canvas v-show="has" ref="el" class="stage" :class="{ picking }" @click="onClick" />
 
         <div v-if="!has" class="empty">
             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -142,11 +101,6 @@ defineExpose({ show, toPixel, setMarks, snapshot, el })
 
 .stage.picking {
     cursor: crosshair;
-}
-
-.stage.draw {
-    cursor: crosshair;
-    touch-action: none;
 }
 
 .empty {
