@@ -14,6 +14,7 @@ import {
     type Spectrum,
 } from '../vision/freq'
 import CanvasViewer from '../components/CanvasViewer.vue'
+import Icon from '../components/Icon.vue'
 import CompareView from '../components/CompareView.vue'
 
 const compare = ref<InstanceType<typeof CompareView> | null>(null)
@@ -479,13 +480,25 @@ onBeforeUnmount(() => {
         <section class="stage">
             <div class="toolbar">
                 <div class="group">
-                    <button class="file" @click="openFile">＋ 载入图片</button>
+                    <button class="file" @click="openFile">
+                        <Icon name="upload" :size="14" />
+                        载入图片
+                    </button>
                     <button @click="openSample('/img/einstein.jpg')">爱因斯坦</button>
                 </div>
                 <div class="group">
-                    <button :disabled="!hasImage" @click="saveRecon">保存重建</button>
-                    <button :disabled="!sp" @click="saveSpectrum">保存频谱</button>
-                    <button :disabled="busy || !hasImage" @click="analyse">重新计算</button>
+                    <button :disabled="!hasImage" @click="saveRecon">
+                        <Icon name="download" :size="14" />
+                        保存重建
+                    </button>
+                    <button :disabled="!sp" @click="saveSpectrum">
+                        <Icon name="image-down" :size="14" />
+                        保存频谱
+                    </button>
+                    <button :disabled="busy || !hasImage" @click="analyse">
+                        <Icon name="refresh" :size="14" />
+                        重新计算
+                    </button>
                 </div>
             </div>
 
@@ -551,13 +564,11 @@ onBeforeUnmount(() => {
             <div class="barBlock draw">
                 <h3>
                     <span>手绘掩膜</span>
-                    <span class="cap muted">在频谱上拖动绘制</span>
                     <span class="fill"></span>
                     <label class="check">
                         <input v-model="invert" type="checkbox" />
                         <span>反相</span>
                     </label>
-                    <span class="cap muted">{{ shapes.length }} 个</span>
                     <button class="mini" :disabled="!shapes.length" @click="clearShapes">
                         清除
                     </button>
@@ -641,6 +652,9 @@ onBeforeUnmount(() => {
     background: transparent;
     box-shadow: none;
     font-size: 12px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
 }
 
 .group button:hover:not(:disabled) {

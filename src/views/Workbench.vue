@@ -5,6 +5,7 @@ import { runPipeline } from '../vision/pipeline'
 import { OPS, OPS_BY_ID, defaultParams } from '../vision/ops'
 import type { Step } from '../vision/types'
 import CanvasViewer from '../components/CanvasViewer.vue'
+import Icon from '../components/Icon.vue'
 import OpForm from '../components/OpForm.vue'
 import { useHistory } from '../composables/useHistory'
 import { boxToMm, deviation, fromReference, minFeature, pixelDistance } from '../vision/measure'
@@ -437,15 +438,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
                 <div class="toolbar">
                     <div class="group">
                         <label class="file">
-                            <svg class="ico" viewBox="0 0 16 16" aria-hidden="true">
-                                <path
-                                    d="M8 3.2v9.6M3.2 8h9.6"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    stroke-width="1.6"
-                                    stroke-linecap="round"
-                                />
-                            </svg>
+                            <Icon name="upload" :size="14" />
                             载入图片
                             <input type="file" accept="image/*" @change="onPick" />
                         </label>
@@ -454,11 +447,23 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
                     </div>
 
                     <div class="group">
-                        <button :disabled="!hasImage" @click="downloadImage">保存图片</button>
-                        <button :disabled="!hasImage" @click="backToSource">看原图</button>
-                        <button title="撤销 Ctrl+Z" :disabled="!canUndo" @click="undo">↶</button>
-                        <button title="重做 Ctrl+Shift+Z" :disabled="!canRedo" @click="redo">↷</button>
-                        <button title="清除算子链" @click="clearSteps">⌫</button>
+                        <button :disabled="!hasImage" @click="downloadImage">
+                            <Icon name="download" :size="14" />
+                            保存图片
+                        </button>
+                        <button :disabled="!hasImage" @click="backToSource">
+                            <Icon name="eye" :size="14" />
+                            看原图
+                        </button>
+                        <button title="撤销 Ctrl+Z" :disabled="!canUndo" @click="undo">
+                            <Icon name="undo" :size="14" />
+                        </button>
+                        <button title="重做 Ctrl+Shift+Z" :disabled="!canRedo" @click="redo">
+                            <Icon name="redo" :size="14" />
+                        </button>
+                        <button title="清除算子链" @click="clearSteps">
+                            <Icon name="trash" :size="14" />
+                        </button>
                     </div>
                 </div>
 
@@ -589,7 +594,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
                 <div class="footer">
                     <span class="status" :class="{ error: status.startsWith('✗') }">{{ status }}</span>
                     <div class="runRow">
-                        <button class="primary" :disabled="busy || !hasImage" @click="run">运行</button>
+                        <button class="primary" :disabled="busy || !hasImage" @click="run">
+                            <Icon name="play" :size="14" />
+                            运行
+                        </button>
                     </div>
                 </div>
             </aside>
@@ -707,6 +715,10 @@ button:disabled {
 
 .primary {
     flex: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
     background: var(--accent);
     border-color: transparent;
     color: #fff;
@@ -868,12 +880,6 @@ button:disabled {
     border-color: transparent;
     box-shadow: none;
     transform: none;
-}
-
-.toolbar .ico {
-    width: 13px;
-    height: 13px;
-    flex: none;
 }
 
 /* 载入图片：浅蓝底，和两个示例按钮区分开 */
