@@ -157,10 +157,10 @@ select:focus {
 
     /* 列表本体 */
     ::picker(select) {
-        min-width: 132px;
+        min-width: 120px;
         margin-top: 6px;
-        padding: 5px;
-        max-height: 320px;
+        padding: 4px;
+        max-height: 280px;
         overflow-y: auto;
         border: 1px solid var(--border);
         border-radius: 12px;
@@ -171,12 +171,13 @@ select:focus {
     option {
         display: flex;
         align-items: center;
-        gap: 8px;
-        padding: 7px 10px;
-        border-radius: 8px;
+        gap: 6px;
+        padding: 5px 8px;
+        border-radius: 7px;
         background: transparent;
         color: var(--text);
         font-size: 12px;
+        line-height: 1.35;
     }
 
     option:hover,
@@ -190,10 +191,12 @@ select:focus {
         color: var(--accent);
     }
 
-    /* 选中打勾用浏览器自带的 ::checkmark，只调颜色，不再额外加一个 */
+    /* 选中标记：换成细线对勾图标，并推到最右侧，
+       这样文字不会因为打勾而整体右移 */
     option::checkmark {
-        color: var(--accent);
-        font-size: 11px;
+        content: url("data:image/svg+xml;charset=utf-8,<svg xmlns='http://www.w3.org/2000/svg' width='13' height='13' viewBox='0 0 24 24' fill='none' stroke='%232b74d4' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'><path d='M20 6 9 17l-5-5'/></svg>");
+        order: 1;
+        margin-left: auto;
     }
 }
 
