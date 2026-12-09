@@ -4,16 +4,64 @@ import { computeMetrics, mmPerPixel } from '../vision/camera'
 import { camera } from '../stores/camera'
 import Icon from '../components/Icon.vue'
 import NumField from '../components/NumField.vue'
+import Formula from '../components/Formula.vue'
 
 const FIELDS = [
-    { key: 'sensorWidth', label: '传感器宽', unit: 'mm', step: 0.1 },
-    { key: 'sensorHeight', label: '传感器高', unit: 'mm', step: 0.1 },
-    { key: 'hPixels', label: '横向像素', unit: 'px', step: 64 },
-    { key: 'vPixels', label: '纵向像素', unit: 'px', step: 64 },
-    { key: 'focalLength', label: '焦距', unit: 'mm', step: 1 },
-    { key: 'fNumber', label: '光圈', unit: 'f/', step: 0.1 },
-    { key: 'coc', label: '弥散圆', unit: 'mm', step: 0.001 },
+    { key: 'sensorWidth', label: '传感器宽', sym: 'w', unit: 'mm', step: 0.1 },
+    { key: 'sensorHeight', label: '传感器高', sym: 'h', unit: 'mm', step: 0.1 },
+    { key: 'hPixels', label: '横向像素', sym: 'W', unit: 'px', step: 64 },
+    { key: 'vPixels', label: '纵向像素', sym: 'H', unit: 'px', step: 64 },
+    { key: 'focalLength', label: '焦距', sym: 'f', unit: 'mm', step: 1 },
+    { key: 'fNumber', label: '光圈', sym: 'N', unit: 'f/', step: 0.1 },
+    { key: 'coc', label: '弥散圆', sym: 'c', unit: 'mm', step: 0.001 },
 ] as const
+
+// 符号表：和左栏标签上的小斜体一一对应
+const SYMBOLS = [
+    { tex: String.raw`f`, what: '焦距', unit: 'mm' },
+    { tex: String.raw`N`, what: '光圈数（f/N）', unit: '—' },
+    { tex: String.raw`c`, what: '弥散圆直径', unit: 'mm' },
+    { tex: String.raw`u`, what: '工作距离', unit: 'mm' },
+    { tex: String.raw`v`, what: '像距', unit: 'mm' },
+    { tex: String.raw`\Delta x,\ \Delta y`, what: '像元尺寸', unit: 'mm/px' },
+    { tex: String.raw`w \times h`, what: '传感器尺寸', unit: 'mm' },
+    { tex: String.raw`m`, what: '放大倍率', unit: '—' },
+    { tex: String.raw`H`, what: '超焦距', unit: 'mm' },
+]
+
+// 公式：每条都标「用在哪」，避免变成无意义的公式墙
+const FORMULAS = [
+    {
+        cap: '像距',
+        tex: String.raw`v=\frac{f\,u}{u-f}`,
+        use: '由薄透镜公式 1/f = 1/u + 1/v 推得',
+    },
+    {
+        cap: '放大倍率',
+        tex: String.raw`m=\frac{f}{u-f}=\frac{v}{u}`,
+        use: '像比物小多少倍',
+    },
+    {
+        cap: '每像素',
+        tex: String.raw`\frac{\text{mm}}{\text{px}}=\frac{\Delta x}{m}=\Delta x\cdot\frac{u-f}{f}`,
+        use: '工作台测量表里的比例尺',
+    },
+    {
+        cap: '视角',
+        tex: String.raw`\theta=2\arctan\frac{w}{2f}`,
+        use: '镜头能「装下」多大角度',
+    },
+    {
+        cap: '超焦距',
+        tex: String.raw`H=\frac{f^{2}}{Nc}+f`,
+        use: '景深的分界线',
+    },
+    {
+        cap: '景深',
+        tex: String.raw`D_{\text{near}}=\frac{u(H-f)}{H+u-2f},\quad D_{\text{far}}=\frac{u(H-f)}{H-u}`,
+        use: '清晰范围；u ≥ H 时远点为 ∞',
+    },
+]
 
 const PRESETS = [
     { name: '1/2.5"', w: 5.6, h: 3.1, hp: 1280, vp: 1024 },
@@ -74,7 +122,7 @@ function applyPreset(i: number) {
             <h3><Icon name="settings" :size="13" />相机参数</h3>
 
             <label v-for="f in FIELDS" :key="f.key" class="field">
-                <span class="label">{{ f.label }}</span>
+                <span class="label">{{ f.label }}<i class="sym">{{ f.sym }}</i></span>
                 <span class="ctrl">
                     <NumField v-model="spec[f.key]" :min="0" :step="f.step" />
                     <em>{{ f.unit }}</em>
@@ -82,7 +130,7 @@ function applyPreset(i: number) {
             </label>
 
             <label class="field">
-                <span class="label">工作距离</span>
+                <span class="label">工作距离<i class="sym">u</i></span>
                 <span class="ctrl">
                     <NumField v-model="distance" :min="1" :step="10" />
                     <em>mm</em>
@@ -160,19 +208,22 @@ function applyPreset(i: number) {
             </div>
 
             <section class="card notes">
-                <h4>这几行数字怎么来的</h4>
-                <div class="formula">
-                    <span>每像素</span>
-                    <code>像元尺寸 × 工作距离 ÷ 焦距</code>
+                <h4>符号 · 公式</h4>
+
+                <div class="symTable">
+                    <div v-for="s in SYMBOLS" :key="s.tex" class="symRow">
+                        <Formula :tex="s.tex" class="symTex" />
+                        <span class="what">{{ s.what }}</span>
+                        <em class="unit">{{ s.unit }}</em>
+                    </div>
                 </div>
-                <div class="formula">
-                    <span>视角</span>
-                    <code>2 × arctan(传感器尺寸 ÷ 2 ÷ 焦距)</code>
+
+                <div v-for="x in FORMULAS" :key="x.cap" class="fRow">
+                    <span class="cap">{{ x.cap }}</span>
+                    <Formula :tex="x.tex" />
+                    <span class="use">{{ x.use }}</span>
                 </div>
-                <div class="formula">
-                    <span>景深</span>
-                    <code>由光圈、焦距、弥散圆共同决定，越近越浅</code>
-                </div>
+
                 <p class="hint">
                     工作台测量表里的「计算」一栏，用的就是这里的每像素值。
                 </p>
@@ -233,6 +284,14 @@ h3:not(:first-child) {
 
 .label {
     font-size: 13px;
+}
+
+/* 参数名后面那个斜体符号：f / N / u … */
+.label .sym {
+    margin-left: 4px;
+    font-style: italic;
+    font-size: 11px;
+    color: var(--dim);
 }
 
 .ctrl {
@@ -330,32 +389,58 @@ h3:not(:first-child) {
     gap: var(--gap);
 }
 
-.notes .formula {
+/* 符号表：三列，符号用 KaTeX 排成数学体 */
+.symTable {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 2px 18px;
+    margin: 4px 0 14px;
+}
+
+.symRow {
     display: flex;
     align-items: baseline;
-    gap: 10px;
-    padding: 6px 0;
-    font-size: 13px;
-    border-bottom: 1px solid var(--border);
+    gap: 8px;
+    padding: 3px 0;
+    font-size: 12px;
 }
 
-.notes .formula:last-of-type {
-    border-bottom: none;
-}
-
-.notes .formula span {
+.symRow .symTex {
     flex: none;
-    width: 56px;
+    min-width: 34px;
+    color: var(--text);
+}
+
+.symRow .what {
+    color: var(--text);
+}
+
+.symRow .unit {
+    margin-left: auto;
+    font-style: normal;
+    font-size: 11px;
     color: var(--dim);
 }
 
-.notes .formula code {
-    font-family: inherit;
-    font-size: 13px;
-    color: var(--text);
-    background: #f7f7f9;
-    padding: 2px 8px;
-    border-radius: 8px;
+/* 公式行：左「用在哪」标签，中公式，下小字说明 */
+.fRow {
+    display: grid;
+    grid-template-columns: 64px 1fr;
+    gap: 2px 12px;
+    align-items: baseline;
+    padding: 9px 0;
+    border-top: 1px solid var(--border);
+}
+
+.fRow .cap {
+    font-size: 12px;
+    color: var(--dim);
+}
+
+.fRow .use {
+    grid-column: 2;
+    font-size: 11px;
+    color: var(--dim);
 }
 
 h4 {
