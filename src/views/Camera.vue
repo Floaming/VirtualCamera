@@ -2,6 +2,7 @@
 import { computed, toRef } from 'vue'
 import { computeMetrics, mmPerPixel } from '../vision/camera'
 import { camera } from '../stores/camera'
+import Icon from '../components/Icon.vue'
 
 const FIELDS = [
     { key: 'sensorWidth', label: '传感器宽', unit: 'mm', step: 0.1 },
@@ -69,7 +70,7 @@ function applyPreset(i: number) {
 <template>
     <div class="page">
         <aside class="panel">
-            <h3>相机参数</h3>
+            <h3><Icon name="settings" :size="13" />相机参数</h3>
 
             <label v-for="f in FIELDS" :key="f.key" class="field">
                 <span class="label">{{ f.label }}</span>
@@ -156,6 +157,25 @@ function applyPreset(i: number) {
                     </div>
                 </section>
             </div>
+
+            <section class="card notes">
+                <h4>这几行数字怎么来的</h4>
+                <div class="formula">
+                    <span>每像素</span>
+                    <code>像元尺寸 × 工作距离 ÷ 焦距</code>
+                </div>
+                <div class="formula">
+                    <span>视角</span>
+                    <code>2 × arctan(传感器尺寸 ÷ 2 ÷ 焦距)</code>
+                </div>
+                <div class="formula">
+                    <span>景深</span>
+                    <code>由光圈、焦距、弥散圆共同决定，越近越浅</code>
+                </div>
+                <p class="hint">
+                    工作台测量表里的「计算」一栏，用的就是这里的每像素值。
+                </p>
+            </section>
         </main>
     </div>
 </template>
@@ -164,8 +184,8 @@ function applyPreset(i: number) {
 .page {
     display: grid;
     grid-template-columns: 320px 1fr;
-    gap: 16px;
-    padding: 16px;
+    gap: var(--gap);
+    padding: var(--gap);
     height: 100%;
 }
 
@@ -173,7 +193,7 @@ function applyPreset(i: number) {
     display: flex;
     flex-direction: column;
     gap: 10px;
-    padding: 20px;
+    padding: var(--pad-card);
     overflow-y: auto;
     background: var(--panel);
     border-radius: var(--r-card);
@@ -181,14 +201,17 @@ function applyPreset(i: number) {
 }
 
 h3 {
-    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 0 8px;
     font-size: 12px;
     font-weight: 500;
     color: var(--dim);
 }
 
 h3:not(:first-child) {
-    margin-top: 10px;
+    margin-top: 16px;
 }
 
 .field {
@@ -234,7 +257,7 @@ h3:not(:first-child) {
 }
 
 .presets button {
-    height: 26px;
+    height: 28px;
     padding: 0 10px;
     font-size: 12px;
 }
@@ -242,21 +265,21 @@ h3:not(:first-child) {
 .results {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: var(--gap);
     min-height: 0;
     overflow-y: auto;
 }
 
 .hero,
 .card {
-    padding: 20px;
+    padding: var(--pad-card);
     background: var(--panel);
     border-radius: var(--r-card);
     box-shadow: var(--shadow-card);
 }
 
 .hero {
-    padding: 24px;
+    padding: var(--pad-card);
 }
 
 .heroLabel {
@@ -288,7 +311,35 @@ h3:not(:first-child) {
 .cards {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-    gap: 16px;
+    gap: var(--gap);
+}
+
+.notes .formula {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding: 6px 0;
+    font-size: 13px;
+    border-bottom: 1px solid var(--border);
+}
+
+.notes .formula:last-of-type {
+    border-bottom: none;
+}
+
+.notes .formula span {
+    flex: none;
+    width: 56px;
+    color: var(--dim);
+}
+
+.notes .formula code {
+    font-family: inherit;
+    font-size: 13px;
+    color: var(--text);
+    background: #f7f7f9;
+    padding: 2px 8px;
+    border-radius: 8px;
 }
 
 h4 {

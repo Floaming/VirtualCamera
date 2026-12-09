@@ -58,6 +58,10 @@ const scaleNote = computed(() => {
 // 测量面板只在链里有轮廓检测时才有意义
 const hasContours = computed(() => steps.value.some((s) => s.op === 'contours'))
 
+// 状态栏的小圆点：出错红、忙蓝、有图绿、其余灰
+const isErr = computed(() => status.value.startsWith('✗'))
+const dotClass = computed(() => (isErr.value ? 'err' : busy.value ? 'busy' : hasImage.value ? 'ok' : ''))
+
 const minMm = computed(() => (mmPerPx.value > 0 ? minFeature({ mmPerPixel: mmPerPx.value, source: 'manual' }) : 0))
 
 const rows = computed(() => {
@@ -473,13 +477,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
             </section>
 
             <aside class="panel">
-                <h3 class="fixedHead">添加算子</h3>
+                <h3 class="fixedHead"><Icon name="plus" :size="13" />添加算子</h3>
                 <div class="opGrid">
                     <button v-for="o in OPS" :key="o.id" @click="addOp(o.id)">{{ o.label }}</button>
                 </div>
 
                 <div class="panelScroll">
-                    <h3>算子链</h3>
+                    <h3><Icon name="list" :size="13" />算子链</h3>
 
                     <ol v-if="steps.length" class="steps">
                         <li v-for="(s, i) in steps" :key="i" class="step" :class="{ open: openIdx === i }">
@@ -503,7 +507,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
                     <p v-else class="hint">还没有算子。从上面挑一个添加。</p>
 
                     <div v-if="hasContours" class="measure">
-                        <h3>测量</h3>
+                        <h3><Icon name="ruler" :size="13" />测量</h3>
 
                         <div class="scaleRow">
                             <span>比例尺</span>
@@ -587,12 +591,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
                 </div>
 
                 <div class="logBlock">
-                    <h3>日志</h3>
+                    <h3><Icon name="terminal" :size="13" />日志</h3>
                     <pre class="log">{{ logs.join('\n') || '—' }}</pre>
                 </div>
 
                 <div class="footer">
-                    <span class="status" :class="{ error: status.startsWith('✗') }">{{ status }}</span>
+                    <span class="status" :class="{ error: isErr }">
+                        <i class="dot" :class="dotClass"></i>{{ status }}
+                    </span>
                     <div class="runRow">
                         <button class="primary" :disabled="busy || !hasImage" @click="run">
                             <Icon name="play" :size="14" />
@@ -615,7 +621,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 .stage {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--gap);
     min-width: 0;
     min-height: 0;
 }
@@ -648,17 +654,17 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 .body {
     display: grid;
     grid-template-columns: 1fr 340px;
-    gap: 16px;
+    gap: var(--gap);
     flex: 1;
     min-height: 0;
-    padding: 16px;
+    padding: var(--gap);
 }
 
 .panel {
     display: flex;
     flex-direction: column;
     gap: 6px;
-    padding: 20px;
+    padding: var(--pad-card);
     overflow: hidden;              /* 改成 hidden，滚动交给内层 */
     background: var(--panel);
     border-radius: var(--r-card);
@@ -675,7 +681,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 }
 
 .panel h3 {
-    margin: 14px 0 4px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 16px 0 8px;
     font-size: 12px;
     font-weight: 500;
     color: var(--dim);
@@ -685,33 +694,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     margin-top: 0;
 }
 
-button {
-    height: 32px;
-    padding: 0 14px;
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    background: #fff;
-    font-size: 13px;
-    text-align: left;
-    cursor: pointer;
-    transition: border-color var(--t) var(--ease), background var(--t) var(--ease),
-        transform var(--t) var(--ease), box-shadow var(--t) var(--ease);
-}
-
-button:hover:not(:disabled) {
-    border-color: var(--border-strong);
-    background: #fbfbfd;
-    transform: translateY(-1px);
-}
-
-button:active:not(:disabled) {
-    transform: translateY(0) scale(0.98);
-}
-
-button:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
-}
+/* 按钮的外观交给全局 style.css，这里不再重复定义 */
 
 .primary {
     flex: 1;
@@ -1012,7 +995,7 @@ button:disabled {
 }
 
 .meas th {
-    padding: 4px 6px;
+    padding: 6px 8px;
     font-weight: 500;
     color: var(--dim);
     text-align: right;
@@ -1024,8 +1007,25 @@ button:disabled {
 }
 
 .meas td {
-    padding: 4px 6px;
+    padding: 6px 8px;
     text-align: right;
     border-top: 1px solid var(--border);
+}
+
+.meas tbody tr:nth-child(even) {
+    background: rgba(0, 0, 0, 0.015);
+}
+
+.meas tbody tr:hover {
+    background: rgb(var(--accent-rgb) / 0.06);
+}
+
+.meas td:first-child {
+    color: var(--dim);
+}
+
+.meas td:nth-child(2),
+.meas td:nth-child(3) {
+    font-weight: 500;
 }
 </style>

@@ -12,11 +12,18 @@ import {
     Download,
     Eye,
     ImageDown,
+    List,
+    PenLine,
     Play,
     Plus,
     Redo2,
     RefreshCw,
     RotateCcw,
+    Ruler,
+    Settings2,
+    SlidersHorizontal,
+    Target,
+    Terminal,
     Trash2,
     Undo2,
     Upload,
@@ -34,14 +41,27 @@ const MAP = {
     trash: Trash2,
     eye: Eye,
     plus: Plus,
+    list: List,
+    ruler: Ruler,
+    terminal: Terminal,
+    pen: PenLine,
+    target: Target,
+    sliders: SlidersHorizontal,
+    settings: Settings2,
 } as const
 
 export type IconName = keyof typeof MAP
 
+/**
+ * 尺寸只开放六档，避免出现 15/17 这种"看着差不多但不一致"的值：
+ * 12–13 行内（分组标题）、14 胶囊按钮、16 普通按钮、18–20 主按钮
+ */
+export type IconSize = 12 | 13 | 14 | 16 | 18 | 20
+
 const props = withDefaults(
     defineProps<{
         name: IconName
-        size?: 14 | 16 | 18 | 20
+        size?: IconSize
     }>(),
     { size: 16 },
 )

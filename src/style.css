@@ -15,9 +15,13 @@
     --ok: #34c759;
 
     /* 圆角只有三档 */
-    --r-card: 24px;
+    --r-card: 20px;
     --r-input: 12px;
     --r-pill: 999px;
+
+    /* 间距：页面块间距、卡片内边距，三页共用 */
+    --gap: 16px;
+    --pad-card: 20px;
 
     /* 动效 */
     --ease: cubic-bezier(0.25, 0.1, 0.25, 1);
@@ -261,6 +265,102 @@ input[type='range']:focus-visible {
 .page {
     flex: 1;
     min-height: 0;
+}
+
+/* ---- 三页共用的布局原语 ---- */
+
+/* 白卡片：页面上所有"一块内容"都用它，避免各自写一套圆角/阴影 */
+.card {
+    background: var(--panel);
+    border-radius: var(--r-card);
+    box-shadow: var(--shadow-card);
+}
+
+/* 分区小标题：灰色小字，上下留白统一 */
+.sect {
+    margin: 16px 0 8px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--dim);
+}
+
+.sect:first-child {
+    margin-top: 0;
+}
+
+/* ---- 次级容器：卡片内部再分组（日志、表格、说明块） ---- */
+.sub {
+    padding: 10px 12px;
+    border-radius: var(--r-input);
+    background: #f7f7f9;
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.03);
+}
+
+/* ---- 状态点：文字前的语义色小圆点 ---- */
+.dot {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin-right: 7px;
+    border-radius: 50%;
+    background: var(--dim);
+    vertical-align: 1px;
+    transition: background var(--t) var(--ease);
+}
+
+.dot.ok {
+    background: var(--ok);
+}
+
+.dot.err {
+    background: var(--danger);
+}
+
+.dot.busy {
+    background: var(--accent);
+    animation: dot-pulse 1.1s var(--ease) infinite;
+}
+
+@keyframes dot-pulse {
+    50% {
+        opacity: 0.3;
+    }
+}
+
+/* ---- 数值刷新时闪一下，提示“刚刚更新” ---- */
+.flash {
+    animation: flash 620ms var(--ease);
+}
+
+@keyframes flash {
+    from {
+        background-color: rgb(var(--accent-rgb) / 0.14);
+    }
+    to {
+        background-color: transparent;
+    }
+}
+
+/* ---- 卡片入场：轻微上浮，只跑一次 ---- */
+@keyframes rise {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+}
+
+.card,
+.panel {
+    animation: rise 420ms var(--ease) both;
+}
+
+/* 画布上方的工具条：左右两组，贴边对齐 */
+.bar-tools {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

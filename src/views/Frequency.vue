@@ -57,6 +57,10 @@ const maskCanvas = document.createElement('canvas')
 
 const isBand = computed(() => mode.value === 'bandpass' || mode.value === 'bandstop')
 
+// 状态栏小圆点：出错红、忙蓝、有图绿、其余灰
+const isErr = computed(() => status.value.startsWith('✗'))
+const dotClass = computed(() => (isErr.value ? 'err' : busy.value ? 'busy' : sp ? 'ok' : ''))
+
 const spec = computed<FilterSpec>(() => ({
     kind: kind.value,
     mode: mode.value,
@@ -515,7 +519,7 @@ onBeforeUnmount(() => {
 
         <section class="bar">
             <div class="barBlock filters">
-                <h3>滤波器</h3>
+                <h3><Icon name="sliders" :size="13" />滤波器</h3>
                 <div class="ctls">
                     <label class="switch" :class="{ on: enabled }">
                         <input v-model="enabled" type="checkbox" />
@@ -564,6 +568,7 @@ onBeforeUnmount(() => {
 
             <div class="barBlock draw">
                 <h3>
+                    <Icon name="pen" :size="13" />
                     <span>手绘掩膜</span>
                     <span class="fill"></span>
                     <label class="check">
@@ -600,7 +605,9 @@ onBeforeUnmount(() => {
                     <div><dt>滤波·重建</dt><dd>{{ info.inv }}</dd></div>
                     <div><dt>往返误差</dt><dd>{{ info.err }}</dd></div>
                 </dl>
-                <span class="status" :class="{ err: status.startsWith('✗') }">{{ status }}</span>
+                <span class="status" :class="{ err: isErr }">
+                    <i class="dot" :class="dotClass"></i>{{ status }}
+                </span>
             </div>
         </section>
 
@@ -612,16 +619,16 @@ onBeforeUnmount(() => {
 .freq {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--gap);
     height: 100%;
-    padding: 16px;
+    padding: var(--gap);
     min-height: 0;
 }
 
 .stage {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--gap);
     flex: 1;
     min-height: 0;
     min-width: 0;
@@ -638,7 +645,7 @@ onBeforeUnmount(() => {
     display: inline-flex;
     align-items: center;
     gap: 2px;
-    padding: 2px;
+    padding: 3px;
     background: var(--panel);
     border: 1px solid var(--border);
     border-radius: var(--r-pill);
@@ -652,7 +659,7 @@ onBeforeUnmount(() => {
     border-radius: var(--r-pill);
     background: transparent;
     box-shadow: none;
-    font-size: 12px;
+    font-size: 12.5px;
     display: inline-flex;
     align-items: center;
     gap: 5px;
@@ -674,7 +681,7 @@ onBeforeUnmount(() => {
 .panes {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 12px;
+    gap: var(--gap);
     flex: 1;
     min-height: 0;
 }
@@ -689,7 +696,7 @@ onBeforeUnmount(() => {
     align-items: start;
     gap: 10px 28px;
     flex: none;
-    padding: 12px 20px 14px;
+    padding: 16px var(--pad-card) 18px;
     background: var(--panel);
     border-radius: var(--r-card);
     box-shadow: var(--shadow-card);
@@ -703,8 +710,8 @@ onBeforeUnmount(() => {
     display: flex;
     align-items: center;
     gap: 8px;
-    margin: 0 0 6px;
-    font-size: 11px;
+    margin: 0 0 8px;
+    font-size: 12px;
     font-weight: 500;
     color: var(--dim);
 }
@@ -762,14 +769,14 @@ onBeforeUnmount(() => {
 }
 
 .ctl select {
-    height: 26px;
+    height: 28px;
     padding: 0 8px;
     font-size: 12px;
     color: var(--text);
 }
 
 .ctl input[type='number'] {
-    height: 26px;
+    height: 28px;
     padding: 0 6px;
     font-size: 12px;
     text-align: right;
@@ -779,7 +786,7 @@ onBeforeUnmount(() => {
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    height: 26px;
+    height: 28px;
     cursor: pointer;
     user-select: none;
 }
@@ -851,7 +858,7 @@ onBeforeUnmount(() => {
 }
 
 .segs button {
-    height: 26px;
+    height: 28px;
     padding: 0 10px;
     border: none;
     border-radius: 8px;
