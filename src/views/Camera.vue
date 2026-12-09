@@ -442,13 +442,13 @@ h3:not(:first-child) {
 }
 
 .fRow .cap {
-    font-size: 13px;
+    font-size: 14px;
     color: var(--dim);
 }
 
 /* KaTeX 的尺寸是相对父级 font-size 的 1.02em，这里调大父级即可 */
 .fRow :deep(.tex) {
-    font-size: 15px;
+    font-size: 18px;
 }
 
 h4 {
