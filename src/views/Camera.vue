@@ -5,6 +5,7 @@ import { camera } from '../stores/camera'
 import Icon from '../components/Icon.vue'
 import NumField from '../components/NumField.vue'
 import Formula from '../components/Formula.vue'
+import OpticalDiagram from '../components/OpticalDiagram.vue'
 
 const FIELDS = [
     { key: 'sensorWidth', label: '传感器宽', sym: 'w', unit: 'mm', step: 0.1 },
@@ -88,6 +89,8 @@ const ready = computed(
 const m = computed(() => (ready.value ? computeMetrics(spec, distance.value) : null))
 const scale = computed(() => (ready.value ? mmPerPixel(spec, distance.value) : null))
 const autoCoc = computed(() => (spec.sensorWidth / spec.hPixels) * 2)
+// 视场宽 = 每像素毫米 × 横向像素数（示意图上用这个标注物体平面）
+const fovW = computed(() => (scale.value === null ? NaN : scale.value * spec.hPixels))
 
 function num(v: number | undefined, digits = 2, suffix = '') {
     if (v === undefined || !Number.isFinite(v)) return '—'
@@ -206,6 +209,17 @@ function applyPreset(i: number) {
                     </div>
                 </section>
             </div>
+
+            <section class="card noteCard diagramCard">
+                <h4>成像示意</h4>
+                <OpticalDiagram
+                    :u="distance"
+                    :f="spec.focalLength"
+                    :sensor-w="spec.sensorWidth"
+                    :sensor-h="spec.sensorHeight"
+                    :fov-w="fovW"
+                />
+            </section>
 
             <section class="card notes">
                 <h4>符号 · 公式</h4>
