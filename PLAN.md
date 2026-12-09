@@ -53,12 +53,12 @@
 | Vite | 8.3.6（rolldown 预打包） |
 | Vue | 3.5.44 |
 | TypeScript | ~6.0.3 |
-| OpenCV | `@techstark/opencv-js` 4.12.0-release.1（已安装，但**当前实际加载的是** `public/vendor/opencv.js`） |
+| OpenCV | `@techstark/opencv-js` 4.12.0-release.1（已安装，但**当前实际加载的是** `public/opencv/opencv.js`） |
 | Dev server | `pnpm dev` → http://localhost:5173 |
 
 **运行时依赖只有 `vue` + `@techstark/opencv-js`。** Pinia、vue-router 均未安装——按需引入，见 §12 决策。
 
-**OpenCV 的加载方式（重要）**：不走 npm import，而是把单文件构建拷进 `public/vendor/opencv.js`，用 `index.html` 里的 `<script src="/vendor/opencv.js"></script>` 加载，代码里读全局 `window.cv`。
+**OpenCV 的加载方式（重要）**：不走 npm import，而是把单文件构建拷进 `public/opencv/opencv.js`，用 `index.html` 里的 `<script src="/opencv/opencv.js"></script>` 加载，代码里读全局 `window.cv`。
 
 理由：10MB 的内嵌 wasm 交给打包器处理会引入模块互操作问题，且实例是否唯一难以确认。走静态脚本后 `window.cv` 可以在 Console 直接检查，问题排查成本大幅下降。
 
@@ -94,7 +94,7 @@ VirtualCamera/
 ├── public/
 │   ├── img/zidane.jpg              人像测试图（来自旧项目）
 │   ├── img/pills.jpg               药片 + 硬币测试图（M1.5 起，标定也用）
-│   └── vendor/opencv.js            10MB 单文件 OpenCV（进 git，见 §12）
+│   └── opencv/opencv.js            10MB 单文件 OpenCV（进 git，见 §12）
 ├── src/
 │   ├── vision/                     ← 纯 TS 内核
 │   │   ├── cv.ts                   getCv()：拿到已就绪的 cv 对象（唯一入口）
@@ -395,8 +395,8 @@ git commit -m "feat(vision): add operator table and pipeline"
 | — | TypeScript | 内核要能被约束和单测；参数的形状必须显式 |
 | — | 砍掉登录/用户/注册/统计/改密 | 旧项目这 5 页全靠已下线服务器（`175.27.215.95:8080`），复现无意义 |
 | — | 算子表（`OpDef`）替代 `switch` | 加算法从改 5 处变成加 1 文件 + 1 行 |
-| — | OpenCV 走 `public/vendor` 静态脚本而非 npm import | 绕开打包器与 wasm 互操作问题，`window.cv` 可诊断 |
-| — | `public/vendor/opencv.js` 进 git | 学习项目优先"clone 即跑"，接受 10MB 仓库体积 |
+| — | OpenCV 走 `public/opencv` 静态脚本而非 npm import | 绕开打包器与 wasm 互操作问题，`window.cv` 可诊断 |
+| — | `public/opencv/opencv.js` 进 git | 学习项目优先"clone 即跑"，接受 10MB 仓库体积 |
 | 11-26 | 算子附加数据走 `ctx.data`（`apply` 第四参） | 一个函数只能返回一个值；联合类型难用；ctx 还兼做日志 |
 | 11-26 | 二值化归 `threshold`（含 Otsu），`contours` 只吃二值图 | 否则 M3 参数面板会出现两个"阈值"互相打架 |
 | 11-26 | 尺寸测量用外接矩形，不用 `contourArea` | 同一硬币不同阈值下面积差 34%，外接矩形稳定 |
