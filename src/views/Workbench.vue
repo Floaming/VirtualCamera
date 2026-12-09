@@ -457,7 +457,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
                         </button>
                         <button :disabled="!hasImage" @click="backToSource">
                             <Icon name="eye" :size="14" />
-                            看原图
+                            原图
                         </button>
                         <button title="撤销 Ctrl+Z" :disabled="!canUndo" @click="undo">
                             <Icon name="undo" :size="14" />
@@ -678,6 +678,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     flex-direction: column;
     gap: 6px;
     overflow-y: auto;
+    margin-top: 14px;
+    padding-top: 4px;
+    border-top: 1px solid var(--border);
 }
 
 .panel h3 {

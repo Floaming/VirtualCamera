@@ -494,7 +494,7 @@ onBeforeUnmount(() => {
                 <div class="group">
                     <button :disabled="!hasImage" @click="saveRecon">
                         <Icon name="download" :size="14" />
-                        保存重建
+                        保存图片
                     </button>
                     <button :disabled="!sp" @click="saveSpectrum">
                         <Icon name="image-down" :size="14" />
@@ -770,7 +770,7 @@ onBeforeUnmount(() => {
 
 .ctl select {
     height: 28px;
-    padding: 0 8px;
+    padding: 0 26px 0 8px;
     font-size: 12px;
     color: var(--text);
 }

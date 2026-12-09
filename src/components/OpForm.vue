@@ -111,13 +111,22 @@ input[type='number'],
 select {
     width: 100%;
     height: 28px;
-    padding: 0 8px;
     border: 1px solid var(--border);
     border-radius: 8px;
-    background: #fff;
+    background-color: #fff;
     font-size: 12px;
     font-variant-numeric: tabular-nums;
     transition: border-color var(--t) var(--ease), box-shadow var(--t) var(--ease);
+}
+
+input[type='number'] {
+    padding: 0 8px;
+}
+
+/* 右侧留出箭头的位置：箭头由全局 style.css 的背景图提供，
+   原生 ::picker-icon 会跟着文字长度跑，位置不固定 */
+select {
+    padding: 0 26px 0 8px;
 }
 
 /* 滑动条 + 数字框：拖动和手输改的是同一个值 */

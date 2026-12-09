@@ -135,24 +135,28 @@ select:focus {
     select {
         display: inline-flex;
         align-items: center;
+        justify-content: space-between;
         gap: 6px;
-        padding-right: 8px;
+        padding-right: 26px;
         cursor: pointer;
+        /* 关掉原生箭头，改用固定位置的背景箭头：
+           原生 ::picker-icon 是弹性项，会跟着文字长度跑 */
+        background-image: url("data:image/svg+xml;charset=utf-8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'><path d='M1 1l4 4 4-4' fill='none' stroke='%2386868b' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/></svg>");
+        background-repeat: no-repeat;
+        background-position: right 9px center;
     }
 
-    /* 默认箭头只染色、跟着展开转半圈 */
     select::picker-icon {
-        color: var(--dim);
-        margin-left: 2px;
-        transition: transform var(--t) var(--ease);
+        display: none;
     }
 
-    select:open::picker-icon {
-        transform: rotate(180deg);
+    /* 展开时箭头朝上：背景图不能旋转，就换一张 */
+    select:open {
+        background-image: url("data:image/svg+xml;charset=utf-8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'><path d='M1 5l4-4 4 4' fill='none' stroke='%232b74d4' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/></svg>");
     }
 
     select:hover:not(:disabled) {
-        background: #ececef;
+        background-color: #f4f4f6;
     }
 
     /* 列表本体 */
