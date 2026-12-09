@@ -7,6 +7,7 @@ import type { Step } from '../vision/types'
 import CanvasViewer from '../components/CanvasViewer.vue'
 import Icon from '../components/Icon.vue'
 import OpForm from '../components/OpForm.vue'
+import NumField from '../components/NumField.vue'
 import { useHistory } from '../composables/useHistory'
 import { boxToMm, deviation, fromReference, minFeature, pixelDistance } from '../vision/measure'
 import type { ContourInfo } from '../vision/ops/contours'
@@ -543,7 +544,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
                         </div>
 
                         <div v-if="scaleSrc === 'manual'" class="scale">
-                            <input v-model.number="manualMm" type="number" min="0" step="0.0001" />
+                            <NumField v-model="manualMm" :min="0" :step="0.0001" class="num" />
                             <em>mm/px</em>
                         </div>
 
@@ -555,7 +556,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
                             </p>
                             <div class="scale">
                                 <span>实际长度</span>
-                                <input v-model.number="realMm" type="number" min="0" step="0.01" />
+                                <NumField v-model="realMm" :min="0" :step="0.01" class="num" />
                                 <em>mm</em>
                             </div>
                             <p v-if="pickLen" class="hint">
@@ -978,10 +979,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     font-size: 13px;
 }
 
-.scale input {
+.scale :deep(.numf) {
     width: 92px;
+    height: 28px;
+}
+
+.scale :deep(.numf input) {
     text-align: right;
-    font-variant-numeric: tabular-nums;
+    padding-right: 22px;
 }
 
 .scale em {

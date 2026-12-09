@@ -15,6 +15,7 @@ import {
 } from '../vision/freq'
 import CanvasViewer from '../components/CanvasViewer.vue'
 import Icon from '../components/Icon.vue'
+import NumField from '../components/NumField.vue'
 import CompareView from '../components/CompareView.vue'
 
 const compare = ref<InstanceType<typeof CompareView> | null>(null)
@@ -549,19 +550,19 @@ onBeforeUnmount(() => {
                     <label class="ctl wide">
                         <span class="cap">半径</span>
                         <input v-model.number="d0" type="range" min="1" max="300" step="1" />
-                        <input v-model.number="d0" type="number" min="1" max="300" step="1" />
+                        <NumField v-model="d0" :min="1" :max="300" :step="1" class="num" />
                     </label>
 
                     <label v-if="isBand" class="ctl wide">
                         <span class="cap">带宽</span>
                         <input v-model.number="d1" type="range" min="2" max="200" step="1" />
-                        <input v-model.number="d1" type="number" min="2" max="200" step="1" />
+                        <NumField v-model="d1" :min="2" :max="200" :step="1" class="num" />
                     </label>
 
                     <label v-if="kind === 'butterworth'" class="ctl wide">
                         <span class="cap">阶数</span>
                         <input v-model.number="order" type="range" min="1" max="6" step="1" />
-                        <input v-model.number="order" type="number" min="1" max="6" step="1" />
+                        <NumField v-model="order" :min="1" :max="6" :step="1" class="num" />
                     </label>
                 </div>
             </div>
@@ -775,11 +776,14 @@ onBeforeUnmount(() => {
     color: var(--text);
 }
 
-.ctl input[type='number'] {
+.ctl :deep(.numf) {
+    width: 58px;
     height: 28px;
-    padding: 0 6px;
-    font-size: 12px;
+}
+
+.ctl :deep(.numf input) {
     text-align: right;
+    padding: 0 20px 0 6px;
 }
 
 .switch {

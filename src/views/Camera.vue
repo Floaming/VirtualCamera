@@ -3,6 +3,7 @@ import { computed, toRef } from 'vue'
 import { computeMetrics, mmPerPixel } from '../vision/camera'
 import { camera } from '../stores/camera'
 import Icon from '../components/Icon.vue'
+import NumField from '../components/NumField.vue'
 
 const FIELDS = [
     { key: 'sensorWidth', label: '传感器宽', unit: 'mm', step: 0.1 },
@@ -75,7 +76,7 @@ function applyPreset(i: number) {
             <label v-for="f in FIELDS" :key="f.key" class="field">
                 <span class="label">{{ f.label }}</span>
                 <span class="ctrl">
-                    <input v-model.number="spec[f.key]" type="number" min="0" :step="f.step" />
+                    <NumField v-model="spec[f.key]" :min="0" :step="f.step" />
                     <em>{{ f.unit }}</em>
                 </span>
             </label>
@@ -83,7 +84,7 @@ function applyPreset(i: number) {
             <label class="field">
                 <span class="label">工作距离</span>
                 <span class="ctrl">
-                    <input v-model.number="distance" type="number" min="1" step="10" />
+                    <NumField v-model="distance" :min="1" :step="10" />
                     <em>mm</em>
                 </span>
             </label>
@@ -231,10 +232,16 @@ h3:not(:first-child) {
     gap: 6px;
 }
 
-.ctrl input {
+/* NumField 自带边框，只在这里定宽度和对齐 */
+.ctrl :deep(.numf) {
     width: 92px;
+    height: 32px;
+}
+
+.ctrl :deep(.numf input) {
     text-align: right;
-    font-variant-numeric: tabular-nums;
+    font-size: 13px;
+    padding-right: 22px;
 }
 
 .ctrl em {

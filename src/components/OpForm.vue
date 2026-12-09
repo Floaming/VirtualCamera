@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { OpField } from '../vision/types'
+import NumField from './NumField.vue'
 
 const props = defineProps<{
     fields: OpField[]
@@ -21,6 +22,11 @@ function onNumber(f: OpField, e: Event) {
     if (!Number.isFinite(v)) return
     if (f.min !== undefined) v = Math.max(f.min, v)
     if (f.max !== undefined) v = Math.min(f.max, v)
+    if (v !== props.params[f.key]) patch(f.key, v)
+}
+
+// NumField 已经夹过范围，直接写回
+function onValue(f: OpField, v: number) {
     if (v !== props.params[f.key]) patch(f.key, v)
 }
 
@@ -48,27 +54,25 @@ function onSelect(f: OpField, e: Event) {
                     :value="params[f.key]"
                     @input="onNumber(f, $event)"
                 />
-                <input
+                <NumField
                     :id="f.key"
                     class="num"
-                    type="number"
+                    :model-value="Number(params[f.key] ?? 0)"
                     :min="f.min"
                     :max="f.max"
                     :step="f.step ?? 1"
-                    :value="params[f.key]"
-                    @input="onNumber(f, $event)"
+                    @update:model-value="onValue(f, $event)"
                 />
             </div>
 
-            <input
+            <NumField
                 v-else-if="f.type === 'number'"
                 :id="f.key"
-                type="number"
+                :model-value="Number(params[f.key] ?? 0)"
                 :min="f.min"
                 :max="f.max"
                 :step="f.step ?? 1"
-                :value="params[f.key]"
-                @input="onNumber(f, $event)"
+                @update:model-value="onValue(f, $event)"
             />
 
             <input
@@ -79,11 +83,23 @@ function onSelect(f: OpField, e: Event) {
                 @change="onBool(f, $event)"
             />
 
-            <select v-else :id="f.key" :value="params[f.key]" @change="onSelect(f, $event)">
-                <option v-for="o in f.options" :key="o.value" :value="o.value">
-                    {{ o.label }}
-                </option>
-            </select>
+            <span v-else class="selWrap">
+                <select :id="f.key" :value="params[f.key]" @change="onSelect(f, $event)">
+                    <option v-for="o in f.options" :key="o.value" :value="o.value">
+                        {{ o.label }}
+                    </option>
+                </select>
+                <svg class="caret" width="10" height="6" viewBox="0 0 10 6" aria-hidden="true">
+                    <path
+                        d="M1 1l4 4 4-4"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.6"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                    />
+                </svg>
+            </span>
         </div>
     </div>
 </template>
@@ -123,16 +139,46 @@ input[type='number'] {
     padding: 0 8px;
 }
 
-/* 右侧留出箭头的位置：箭头由全局 style.css 的背景图提供，
-   原生 ::picker-icon 会跟着文字长度跑，位置不固定 */
-select {
-    padding: 0 26px 0 8px;
+/* 箭头由 .selWrap 里的 svg 提供（能跟着展开旋转），
+   所以这里要把全局那张背景箭头关掉 */
+select,
+select:open {
+    padding: 0 24px 0 8px;
+    background-image: none;
+}
+
+/* 下拉外壳：箭头绝对定位在右边，展开时旋转 180° */
+.selWrap {
+    position: relative;
+    display: flex;
+    min-width: 0;
+    max-width: 150px;
+}
+
+/* 单独的数字框不用占满整列，留一点呼吸 */
+.field > .numf {
+    max-width: 112px;
+}
+
+.selWrap .caret {
+    position: absolute;
+    top: 50%;
+    right: 9px;
+    margin-top: -3px;
+    color: var(--dim);
+    pointer-events: none;
+    transition: transform var(--t) var(--ease), color var(--t) var(--ease);
+}
+
+.selWrap select:open ~ .caret {
+    transform: rotate(180deg);
+    color: var(--accent);
 }
 
 /* 滑动条 + 数字框：拖动和手输改的是同一个值 */
 .numWrap {
     display: grid;
-    grid-template-columns: 1fr 62px;
+    grid-template-columns: 1fr 56px;
     align-items: center;
     gap: 8px;
 }
