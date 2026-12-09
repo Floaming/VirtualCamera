@@ -35,32 +35,26 @@ const FORMULAS = [
     {
         cap: '像距',
         tex: String.raw`v=\frac{f\,u}{u-f}`,
-        use: '由薄透镜公式 1/f = 1/u + 1/v 推得',
     },
     {
         cap: '放大倍率',
         tex: String.raw`m=\frac{f}{u-f}=\frac{v}{u}`,
-        use: '像比物小多少倍',
     },
     {
         cap: '每像素',
         tex: String.raw`\frac{\text{mm}}{\text{px}}=\frac{\Delta x}{m}=\Delta x\cdot\frac{u-f}{f}`,
-        use: '工作台测量表里的比例尺',
     },
     {
         cap: '视角',
         tex: String.raw`\theta=2\arctan\frac{w}{2f}`,
-        use: '镜头能「装下」多大角度',
     },
     {
         cap: '超焦距',
         tex: String.raw`H=\frac{f^{2}}{Nc}+f`,
-        use: '景深的分界线',
     },
     {
         cap: '景深',
         tex: String.raw`D_{\text{near}}=\frac{u(H-f)}{H+u-2f},\quad D_{\text{far}}=\frac{u(H-f)}{H-u}`,
-        use: '清晰范围；u ≥ H 时远点为 ∞',
     },
 ]
 
@@ -235,12 +229,7 @@ function applyPreset(i: number) {
                 <div v-for="x in FORMULAS" :key="x.cap" class="fRow">
                     <span class="cap">{{ x.cap }}</span>
                     <Formula :tex="x.tex" />
-                    <span class="use">{{ x.use }}</span>
                 </div>
-
-                <p class="hint">
-                    工作台测量表里的「计算」一栏，用的就是这里的每像素值。
-                </p>
             </section>
         </main>
     </div>
@@ -335,6 +324,7 @@ h3:not(:first-child) {
     color: var(--dim);
 }
 
+/* 左栏弥散圆的那句说明 */
 .hint {
     margin: 0;
     font-size: 12px;
@@ -359,6 +349,8 @@ h3:not(:first-child) {
     gap: var(--gap);
     min-height: 0;
     overflow-y: auto;
+    /* 默认滚动条会占掉右边缘，这里留出一条与卡片同宽的呼吸带 */
+    padding-right: 16px;
 }
 
 .hero,
@@ -439,13 +431,13 @@ h3:not(:first-child) {
     color: var(--dim);
 }
 
-/* 公式行：左「用在哪」标签，中公式，下小字说明 */
+/* 公式行：左标签 + 右公式 */
 .fRow {
     display: grid;
     grid-template-columns: 72px 1fr;
     gap: 2px 12px;
-    align-items: baseline;
-    padding: 10px 0;
+    align-items: center;
+    padding: 12px 0;
     border-top: 1px solid var(--border);
 }
 
@@ -457,12 +449,6 @@ h3:not(:first-child) {
 /* KaTeX 的尺寸是相对父级 font-size 的 1.02em，这里调大父级即可 */
 .fRow :deep(.tex) {
     font-size: 15px;
-}
-
-.fRow .use {
-    grid-column: 2;
-    font-size: 12px;
-    color: var(--dim);
 }
 
 h4 {
