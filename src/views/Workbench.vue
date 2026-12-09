@@ -63,6 +63,13 @@ const hasContours = computed(() => steps.value.some((s) => s.op === 'contours'))
 const isErr = computed(() => status.value.startsWith('✗'))
 const dotClass = computed(() => (isErr.value ? 'err' : busy.value ? 'busy' : hasImage.value ? 'ok' : ''))
 
+// 日志行：把原来的分步日志压成「链 + 结果」一行
+const logText = computed(() => {
+    if (isErr.value) return status.value
+    const chain = steps.value.map((s) => labelOf(s.op)).join(' → ')
+    return chain ? `${chain} · ${status.value}` : status.value
+})
+
 const minMm = computed(() => (mmPerPx.value > 0 ? minFeature({ mmPerPixel: mmPerPx.value, source: 'manual' }) : 0))
 
 const rows = computed(() => {
@@ -599,9 +606,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
                 <div class="logBlock">
                     <h3><Icon name="terminal" :size="13" />日志</h3>
-                    <p class="log" :class="{ error: isErr }" :title="status">
+                    <p class="log" :class="{ error: isErr }" :title="logs.join('\n') || status">
                         <i class="dot" :class="dotClass"></i>
-                        <span class="txt">{{ status }}</span>
+                        <span class="txt">{{ logText }}</span>
                     </p>
                 </div>
 
