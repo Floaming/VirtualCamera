@@ -211,6 +211,15 @@ h3 {
     color: var(--dim);
 }
 
+/* 标题右侧的横线：文字后一直拉到右边 */
+h3::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    margin-left: 4px;
+    background: var(--border);
+}
+
 h3:not(:first-child) {
     margin-top: 16px;
 }
