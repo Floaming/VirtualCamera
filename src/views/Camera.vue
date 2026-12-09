@@ -250,6 +250,8 @@ function applyPreset(i: number) {
 .page {
     display: grid;
     grid-template-columns: 320px 1fr;
+    /* 关键：行高必须有上限，否则 .results 的 overflow 永远不会生效 */
+    grid-template-rows: minmax(0, 1fr);
     gap: var(--gap);
     padding: var(--gap);
     height: 100%;
@@ -415,13 +417,14 @@ h3:not(:first-child) {
     display: flex;
     align-items: baseline;
     gap: 8px;
-    padding: 3px 0;
-    font-size: 12px;
+    padding: 4px 0;
+    font-size: 13px;
 }
 
 .symRow .symTex {
     flex: none;
-    min-width: 34px;
+    min-width: 36px;
+    font-size: 14px;
     color: var(--text);
 }
 
@@ -432,28 +435,33 @@ h3:not(:first-child) {
 .symRow .unit {
     margin-left: auto;
     font-style: normal;
-    font-size: 11px;
+    font-size: 12px;
     color: var(--dim);
 }
 
 /* 公式行：左「用在哪」标签，中公式，下小字说明 */
 .fRow {
     display: grid;
-    grid-template-columns: 64px 1fr;
+    grid-template-columns: 72px 1fr;
     gap: 2px 12px;
     align-items: baseline;
-    padding: 9px 0;
+    padding: 10px 0;
     border-top: 1px solid var(--border);
 }
 
 .fRow .cap {
-    font-size: 12px;
+    font-size: 13px;
     color: var(--dim);
+}
+
+/* KaTeX 的尺寸是相对父级 font-size 的 1.02em，这里调大父级即可 */
+.fRow :deep(.tex) {
+    font-size: 15px;
 }
 
 .fRow .use {
     grid-column: 2;
-    font-size: 11px;
+    font-size: 12px;
     color: var(--dim);
 }
 
