@@ -593,7 +593,7 @@ onBeforeUnmount(() => {
                     <label class="ctl wide">
                         <span class="cap">{{ tool === 'line' ? '线宽' : '笔刷' }}</span>
                         <input v-model.number="thick" type="range" min="2" max="60" step="1" />
-                        <input v-model.number="thick" type="number" min="2" max="60" step="1" />
+                        <NumField v-model="thick" :min="2" :max="60" :step="1" class="num thin" />
                     </label>
                 </div>
             </div>
@@ -765,7 +765,7 @@ onBeforeUnmount(() => {
     grid-area: range;
 }
 
-.ctl.wide input[type='number'] {
+.ctl.wide :deep(.numf) {
     grid-area: num;
 }
 

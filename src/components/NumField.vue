@@ -11,13 +11,15 @@ import { ChevronDown, ChevronUp } from 'lucide-vue-next'
 
 const props = withDefaults(
     defineProps<{
-        modelValue: number
+        // 允许 undefined：调用方常常是 spec[key] 这种索引访问，
+        // 在 noUncheckedIndexedAccess 下类型是 number | undefined
+        modelValue?: number
         step?: number
         min?: number
         max?: number
         id?: string
     }>(),
-    { step: 1 },
+    { modelValue: 0, step: 1 },
 )
 
 const emit = defineEmits<{ (e: 'update:modelValue', v: number): void }>()

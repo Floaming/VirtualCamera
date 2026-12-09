@@ -160,6 +160,12 @@ select:open {
     max-width: 112px;
 }
 
+/* 标签在左、控件在右：单列控件统一靠右，和滑块那一行的数字框对齐 */
+.field > .numf,
+.field > .selWrap {
+    margin-left: auto;
+}
+
 .selWrap .caret {
     position: absolute;
     top: 50%;
