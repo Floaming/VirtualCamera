@@ -152,12 +152,12 @@ select:open {
     position: relative;
     display: flex;
     min-width: 0;
-    max-width: 150px;
+    width: 132px;
 }
 
-/* 单独的数字框不用占满整列，留一点呼吸 */
+/* 数字框与下拉同宽，竖排时右边界才整齐 */
 .field > .numf {
-    max-width: 112px;
+    width: 132px;
 }
 
 /* 标签在左、控件在右：单列控件统一靠右，和滑块那一行的数字框对齐 */
