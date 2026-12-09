@@ -491,9 +491,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
                             <div class="stepHead" @click="openIdx = openIdx === i ? null : i">
                                 <span class="stepName">{{ i + 1 }}. {{ labelOf(s.op) }}</span>
                                 <span class="acts" @click.stop>
-                                    <button title="上移" @click="move(i, -1)">↑</button>
-                                    <button title="下移" @click="move(i, 1)">↓</button>
-                                    <button title="删除" @click="removeAt(i)">×</button>
+                                    <button title="上移" :disabled="i === 0" @click="move(i, -1)">
+                                        <Icon name="arrow-up" :size="14" />
+                                    </button>
+                                    <button title="下移" :disabled="i === steps.length - 1" @click="move(i, 1)">
+                                        <Icon name="arrow-down" :size="14" />
+                                    </button>
+                                    <button title="删除" @click="removeAt(i)">
+                                        <Icon name="x" :size="14" />
+                                    </button>
                                 </span>
                             </div>
                             <div v-if="openIdx === i" class="stepBody">
@@ -786,10 +792,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
 .acts button {
     height: 22px;
-    padding: 0 8px;
-    font-size: 11px;
+    width: 22px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     line-height: 1;
-    text-align: center;
+    color: var(--dim);
     border-color: transparent;
     background: transparent;
 }
@@ -798,6 +807,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     border-color: var(--border);
     background: #fff;
     transform: none;
+    color: var(--text);
+}
+
+/* 第一个不能再上移、最后一个不能再下移 */
+.acts button:disabled {
+    opacity: 0.3;
+    cursor: default;
 }
 
 .runRow {

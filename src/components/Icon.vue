@@ -9,6 +9,8 @@
  */
 import { computed } from 'vue'
 import {
+    ArrowDown,
+    ArrowUp,
     Download,
     Eye,
     ImageDown,
@@ -27,12 +29,16 @@ import {
     Trash2,
     Undo2,
     Upload,
+    X,
 } from 'lucide-vue-next'
 
 const MAP = {
     upload: Upload,
     download: Download,
     'image-down': ImageDown,
+    'arrow-up': ArrowUp,
+    'arrow-down': ArrowDown,
+    x: X,
     refresh: RefreshCw,
     reset: RotateCcw,
     play: Play,
