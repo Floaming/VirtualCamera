@@ -599,13 +599,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
                 <div class="logBlock">
                     <h3><Icon name="terminal" :size="13" />日志</h3>
-                    <pre class="log">{{ logs.join('\n') || '—' }}</pre>
+                    <p class="log" :class="{ error: isErr }" :title="status">
+                        <i class="dot" :class="dotClass"></i>
+                        <span class="txt">{{ status }}</span>
+                    </p>
                 </div>
 
                 <div class="footer">
-                    <span class="status" :class="{ error: isErr }">
-                        <i class="dot" :class="dotClass"></i>{{ status }}
-                    </span>
                     <div class="runRow">
                         <button class="primary" :disabled="busy || !hasImage" @click="run">
                             <Icon name="play" :size="14" />
@@ -644,20 +644,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     min-width: 0;
 }
 
-.status {
-    color: var(--dim);
-    font-size: 12px;
-    font-variant-numeric: tabular-nums;
-    line-height: 1.5;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.status.error {
-    color: var(--danger);
-}
-
 .body {
     display: grid;
     grid-template-columns: 1fr 340px;
@@ -685,9 +671,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     flex-direction: column;
     gap: 6px;
     overflow-y: auto;
-    margin-top: 14px;
+    margin-top: 10px;
     padding-top: 4px;
-    border-top: 1px solid var(--border);
 }
 
 .panel h3 {
@@ -698,6 +683,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     font-size: 12px;
     font-weight: 500;
     color: var(--dim);
+}
+
+/* 标题右侧的横线：从文字末尾拉到容器右边，比整条上边框更轻 */
+.panel h3::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    margin-left: 4px;
+    background: var(--border);
 }
 
 .panel h3:first-child {
@@ -823,21 +817,39 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
 .runRow button {
     flex: 1;
+    min-width: 96px;
     text-align: center;
 }
 
+/* 日志并入底部：只保留最近几行，超出滚动 */
 .log {
-    min-height: 0;
-    max-height: 116px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
     margin: 0;
-    padding: 12px;
-    overflow: auto;
-    border-radius: var(--r-input);
-    background: var(--bg);
+    padding: 0 0 0 2px;
     font-size: 12px;
-    line-height: 1.6;
+    line-height: 1.5;
     color: #3a3a3c;
-    white-space: pre-wrap;
+}
+
+/* 文字截断要靠这一层：flex 容器里的裸文本不吃 text-overflow */
+.log .txt {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.log.error {
+    color: var(--danger, #c0392b);
+}
+
+/* 日志常驻右栏底部，只有上部内容滚动 */
+.logBlock {
+    flex: none;
+    margin-top: 10px;
 }
 
 /* ---- 画布上方工具条：左右两组 ---- */
@@ -895,13 +907,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     background: rgb(var(--accent-rgb) / 0.16);
 }
 
-/* 右列底部：状态 + 运行 */
+/* 右列底部：运行按钮独占一行 */
 .footer {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
     flex: none;
-    margin-top: 12px;
+    margin-top: 10px;
     padding-top: 12px;
     border-top: 1px solid var(--border);
 }
@@ -933,12 +945,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     background: #e6e6e9;
     border-color: transparent;
     box-shadow: none;
-}
-
-/* 日志常驻右栏底部，只有上部内容滚动 */
-.logBlock {
-    flex: none;
-    margin-top: 8px;
 }
 
 /* ---- 测量结果 ---- */
