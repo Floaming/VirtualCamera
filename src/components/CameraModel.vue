@@ -27,7 +27,7 @@ const SENS_H = 14.9 // 传感器高
 const SENS_X = 34 // 传感器在机身内的位置
 const GLASS_R = 20.4 // 前镜片半径（光路在前镜片处折向像面）
 
-const VIEW_H = 170 // 正交相机竖向视野（毫米）
+const VIEW_H = 196 // 正交相机竖向视野（毫米）
 
 // 与左侧参数面板联动：焦距（18–45mm）、光圈（f/4.5–6.3）、工作距离（mm）
 const props = withDefaults(
@@ -269,11 +269,35 @@ function pick(e: PointerEvent) {
     clearHighlight()
     selected.value = part === selected.value ? null : part
     clearHover()
-
-    if (hit && selected.value) {
-        highlight = outline(hit.object as THREE.Mesh, 0x2b74d4)
-    }
+    tintPart(selected.value)
     placeLabels()
+}
+
+/* 选中的部件整体染一点蓝：比线框克制，圆角块上也不会出现难看的方框 */
+const tinted: any[] = []
+
+function clearTint() {
+    for (const m of tinted) {
+        m.emissive.setHex(0x000000)
+        m.emissiveIntensity = 1
+    }
+    tinted.length = 0
+}
+
+function tintPart(part: string | null) {
+    clearTint()
+    if (!part || !scene) return
+    scene.traverse((o) => {
+        const mesh = o as THREE.Mesh
+        const m: any = (mesh as any).material
+        if (!m || !m.emissive || !mesh.visible) return
+        if (partAt(mesh) !== part) return
+        if (tinted.includes(m)) return
+        m.emissive.setHex(0x2b74d4)
+        m.emissiveIntensity = 0.55
+        tinted.push(m)
+    })
+    draw()
 }
 
 // ── 建模 ───────────────────────────────────────────────────────
@@ -596,7 +620,7 @@ function toggleShell() {
     const on = transparentShell.value
     for (const m of shellMats) {
         m.transparent = on
-        m.opacity = on ? 0.3 : 1
+        m.opacity = on ? 0.16 : 1
         // 关掉深度写入，否则前面的壳会挡住里面的光圈和传感器
         m.depthWrite = !on
         m.needsUpdate = true
@@ -643,7 +667,7 @@ onMounted(() => {
     camera = new THREE.OrthographicCamera((-VIEW_H * aspect) / 2, (VIEW_H * aspect) / 2, VIEW_H / 2, -VIEW_H / 2, 1, 2000)
     // 3/4 视角：从右前上方看，光轴朝屏幕左
     camera.position.set(-182, 76, 150)
-    camera.lookAt(-56, -4, 0)
+    camera.lookAt(-56, 18, 0)
 
     // 灯光
     scene.add(new THREE.AmbientLight(0xffffff, 0.62))
