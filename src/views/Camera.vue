@@ -40,27 +40,27 @@ const SYMBOLS = [
 const FORMULAS = [
     {
         cap: '像距',
-        tex: String.raw`v=\frac{f\,u}{u-f}`,
+        tex: String.raw`v=\dfrac{f\,u}{u-f}`,
     },
     {
         cap: '放大倍率',
-        tex: String.raw`m=\frac{f}{u-f}=\frac{v}{u}`,
+        tex: String.raw`m=\dfrac{f}{u-f}=\dfrac{v}{u}`,
     },
     {
         cap: '每像素',
-        tex: String.raw`\frac{\text{mm}}{\text{px}}=\frac{\Delta x}{m}=\Delta x\cdot\frac{u-f}{f}`,
+        tex: String.raw`\dfrac{\text{mm}}{\text{px}}=\dfrac{\Delta x}{m}=\Delta x\cdot\dfrac{u-f}{f}`,
     },
     {
         cap: '视角',
-        tex: String.raw`\theta=2\arctan\frac{w}{2f}`,
+        tex: String.raw`\theta=2\arctan\dfrac{w}{2f}`,
     },
     {
         cap: '超焦距',
-        tex: String.raw`H=\frac{f^{2}}{Nc}+f`,
+        tex: String.raw`H=\dfrac{f^{2}}{Nc}+f`,
     },
     {
         cap: '景深',
-        tex: String.raw`D_{\text{near}}=\frac{u(H-f)}{H+u-2f},\quad D_{\text{far}}=\frac{u(H-f)}{H-u}`,
+        tex: String.raw`D_{\text{near}}=\dfrac{u(H-f)}{H+u-2f},\quad D_{\text{far}}=\dfrac{u(H-f)}{H-u}`,
     },
 ]
 
@@ -180,12 +180,12 @@ function applyPreset(i: number) {
                 <CameraModel />
 
                 <div class="legend">
-                    <span><i>视场宽</i> {{ num(pick(scale ?? undefined, spec.hPixels), 1) }} mm</span>
-                    <span><i>视场高</i> {{ num(pick(scale ?? undefined, spec.vPixels), 1) }} mm</span>
-                    <span><i>横向视角</i> {{ num(m?.fovX, 1, '°') }}</span>
-                    <span><i>纵向视角</i> {{ num(m?.fovY, 1, '°') }}</span>
-                    <span><i>景深</i> {{ inf(m?.dof, 1) }} mm</span>
-                    <span><i>超焦距</i> {{ num(m?.hyperfocal, 0) }} mm</span>
+                    <span><i>视场宽</i> <b>{{ num(pick(scale ?? undefined, spec.hPixels), 1) }}</b> mm</span>
+                    <span><i>视场高</i> <b>{{ num(pick(scale ?? undefined, spec.vPixels), 1) }}</b> mm</span>
+                    <span><i>横向视角</i> <b>{{ num(m?.fovX, 1) }}</b>°</span>
+                    <span><i>纵向视角</i> <b>{{ num(m?.fovY, 1) }}</b>°</span>
+                    <span><i>景深</i> <b>{{ inf(m?.dof, 1) }}</b> mm</span>
+                    <span><i>超焦距</i> <b>{{ num(m?.hyperfocal, 0) }}</b> mm</span>
                 </div>
             </section>
 
@@ -236,12 +236,8 @@ function applyPreset(i: number) {
                 </section>
             </div>
 
-            <details class="card notes">
-                <summary>
-                    符号与公式
-                    <span class="cnt">{{ SYMBOLS.length }} 个符号 · {{ FORMULAS.length }} 条公式</span>
-                    <Icon name="chevron" :size="14" class="caret" />
-                </summary>
+            <section class="card notes">
+                <h4>符号与公式</h4>
 
                 <div class="symTable">
                     <div v-for="s in SYMBOLS" :key="s.tex" class="symRow">
@@ -255,7 +251,7 @@ function applyPreset(i: number) {
                     <span class="cap">{{ x.cap }}</span>
                     <Formula :tex="x.tex" />
                 </div>
-            </details>
+            </section>
         </main>
     </div>
 </template>
@@ -444,59 +440,21 @@ h3:not(:first-child) {
     color: var(--dim);
 }
 
-/* 3D 卡片：限宽，把高度压到 240 左右，给结果卡腾地方 */
+/* 3D 卡片：铺满右栏，成为首屏主体 */
 .diagramCard :deep(.model) {
-    max-width: 660px;
     margin: 0 auto;
 }
 
-/* 符号与公式：折叠面板，默认收起 */
+/* 结果条：改参数后不用滚下去也能确认关键值 */
+.legend b {
+    font-weight: 600;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+}
+
+/* 符号与公式：常显（在滚动区下方，收起反而多一次点击） */
 .notes {
-    padding: 0;
-}
-
-.notes > summary {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 12px var(--pad-card);
-    cursor: pointer;
-    font-size: 13px;
-    font-weight: 500;
-    list-style: none;
-}
-
-.notes > summary::-webkit-details-marker {
-    display: none;
-}
-
-.notes > summary::after {
-    content: none;
-}
-
-.notes > summary .caret {
-    margin-left: auto;
-    color: var(--dim);
-    transition: transform var(--t) var(--ease);
-}
-
-.notes[open] > summary .caret {
-    transform: rotate(180deg);
-}
-
-.notes > summary .cnt {
-    font-size: 11px;
-    font-weight: 400;
-    color: var(--dim);
-}
-
-.notes > *:not(summary) {
-    padding-left: var(--pad-card);
-    padding-right: var(--pad-card);
-}
-
-.notes > .fRow:last-child {
-    padding-bottom: 14px;
+    padding: var(--pad-card);
 }
 
 /* 符号表：三列，符号用 KaTeX 排成数学体 */
@@ -511,14 +469,15 @@ h3:not(:first-child) {
     display: flex;
     align-items: baseline;
     gap: 8px;
-    padding: 4px 0;
-    font-size: 13px;
+    padding: 5px 0;
+    font-size: 14px;
 }
 
+/* 符号的字号与公式区一致，避免同一块里两种大小 */
 .symRow .symTex {
     flex: none;
-    min-width: 36px;
-    font-size: 14px;
+    min-width: 40px;
+    font-size: 18px;
     color: var(--text);
 }
 
