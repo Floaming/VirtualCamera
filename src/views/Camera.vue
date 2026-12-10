@@ -177,7 +177,7 @@ function applyPreset(i: number) {
                 <div class="cardHead">
                     <h4>视场与成像</h4>
                 </div>
-                <CameraModel />
+                <CameraModel :focal="spec.focalLength" :aperture="spec.fNumber" />
 
                 <div class="legend">
                     <span><i>视场宽</i> <b>{{ num(pick(scale ?? undefined, spec.hPixels), 1) }}</b> mm</span>

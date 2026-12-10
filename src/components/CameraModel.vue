@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import Icon from './Icon.vue'
@@ -28,6 +28,12 @@ const SENS_H = 14.9 // 传感器高
 const SENS_X = 34 // 传感器在机身内的位置
 
 const VIEW_H = 170 // 正交相机竖向视野（毫米）
+
+// 与左侧参数面板联动：焦距（18–45mm）、光圈（f/4.5–6.3）
+const props = withDefaults(defineProps<{ focal?: number; aperture?: number }>(), {
+    focal: 18,
+    aperture: 4.5,
+})
 
 const canvas = ref<HTMLCanvasElement | null>(null)
 
@@ -77,6 +83,23 @@ const matGlass = new THREE.MeshPhysicalMaterial({
 const matSensor = new THREE.MeshStandardMaterial({ color: 0x101826, metalness: 0.5, roughness: 0.35 })
 
 shellMats = [matBody, matGrip]
+
+const matLens = new THREE.MeshStandardMaterial({ color: 0x22222a, metalness: 0.45, roughness: 0.48 })
+
+let lensGroup: THREE.Group | null = null
+let aperture: THREE.Mesh | null = null
+let apertureGeo: THREE.BufferGeometry | null = null
+let barrelMat: THREE.MeshStandardMaterial | null = null
+barrelMat = matLens
+
+/** 往镜头组里加部件（组原点在卡口面，缩放即伸缩） */
+function addLens(geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y = 0, z = 0) {
+    const m = new THREE.Mesh(geo, mat)
+    m.position.set(x, y, z)
+    lensGroup!.add(m)
+    disposables.push(geo)
+    return m
+}
 
 // ── 几何辅助 ───────────────────────────────────────────────────
 
@@ -154,7 +177,10 @@ function buildCamera() {
     add(tubeX(MOUNT_R + 1.5, 3), matMetal, 1.2)
 
     // ── 镜头（沿 -x 伸出）────────────────────────────────────
-    // 镜筒剖面：r 从卡口端到前端，a 为沿光轴距离（0 = 卡口）
+    // 整组放在 lensGroup 里，原点在卡口面：改焦距时沿 x 缩放即可伸缩
+    lensGroup = new THREE.Group()
+    scene!.add(lensGroup)
+
     const profile: Array<[number, number]> = [
         [30.5, 0],
         [32.4, 1.6],
@@ -170,27 +196,35 @@ function buildCamera() {
     const pts = profile.map(([r, a]) => new THREE.Vector2(r, a))
     const barrelGeo = new THREE.LatheGeometry(pts, 56)
     barrelGeo.rotateZ(-Math.PI / 2) // 旋转体轴 Y → X
-    const barrel = new THREE.Mesh(barrelGeo, matLensBody())
+    const barrel = new THREE.Mesh(barrelGeo, matLens)
     barrel.position.x = -LENS_L
-    scene!.add(barrel)
+    lensGroup.add(barrel)
     disposables.push(barrelGeo)
 
     // 变焦环 / 对焦环：橡胶质感，略粗一圈
-    add(tubeX(LENS_R + 0.9, 14.3), matRubber, -5.2 - 7.1)
-    add(tubeX(LENS_R - 0.3, 8.4), matRubber, -32.2 - 4.2)
+    addLens(tubeX(LENS_R + 0.9, 14.3), matRubber, -5.2 - 7.1)
+    addLens(tubeX(LENS_R - 0.3, 8.4), matRubber, -32.2 - 4.2)
 
-    // 前端玻璃 + 装饰环
-    add(tubeX(24.5, 0.6), matMetal, -43.4)
-    // 前端玻璃：平的前镜片 + 内圈遮光，避免出现"鱼眼泡泡"
+    // 前端装饰环 + 平的前镜片 + 内圈遮光
+    addLens(tubeX(24.5, 0.6), matMetal, -43.4)
+
     const glass = new THREE.Mesh(new THREE.CircleGeometry(20.4, 56), matGlass)
     glass.rotation.y = -Math.PI / 2
     glass.position.set(-43.25, 0, 0)
-    scene!.add(glass)
+    lensGroup.add(glass)
 
     const inner = new THREE.Mesh(new THREE.CylinderGeometry(21.2, 21.2, 2.6, 48, 1, true), matDark)
     inner.rotation.z = -Math.PI / 2
     inner.position.set(-41.8, 0, 0)
-    scene!.add(inner)
+    lensGroup.add(inner)
+
+    // 七片光圈：一块带七边形孔的挡板，改 f 值时重建孔形
+    aperture = new THREE.Mesh(new THREE.BufferGeometry(), matDark)
+    aperture.rotation.y = -Math.PI / 2
+    aperture.position.set(-15, 0, 0)
+    lensGroup.add(aperture)
+    updateAperture(props.aperture)
+    updateLens(props.focal)
 
     // 传感器：机身内部，面向 -x
     const sensor = new THREE.Mesh(new THREE.PlaneGeometry(SENS_W, SENS_H), matSensor)
@@ -205,10 +239,45 @@ function buildCamera() {
     scene!.add(frame)
 }
 
-/** 镜筒用稍亮的深灰，和机身区分开 */
-function matLensBody() {
-    return new THREE.MeshStandardMaterial({ color: 0x22222a, metalness: 0.45, roughness: 0.48 })
+/** 七边形内孔的光圈挡板 */
+function apertureGeometry(rIn: number): THREE.BufferGeometry {
+    const outer = 25
+    const shape = new THREE.Shape()
+    shape.absarc(0, 0, outer, 0, Math.PI * 2, false)
+
+    const hole = new THREE.Path()
+    const n = 7
+    for (let i = 0; i <= n; i++) {
+        const a = (i / n) * Math.PI * 2 + Math.PI / 2
+        const x = Math.cos(a) * rIn
+        const y = Math.sin(a) * rIn
+        if (i === 0) hole.moveTo(x, y)
+        else hole.lineTo(x, y)
+    }
+    shape.holes.push(hole)
+    return new THREE.ShapeGeometry(shape, 48)
 }
+
+/** f 值 → 孔径。真实孔径太小（18/4.5≈4mm）看不见，这里做视觉放大 */
+function updateAperture(n: number) {
+    if (!aperture) return
+    const rIn = Math.max(5.5, 16.5 - (n - 4.5) * 3.6)
+    apertureGeo?.dispose()
+    apertureGeo = apertureGeometry(rIn)
+    aperture.geometry = apertureGeo
+    draw()
+}
+
+/** 焦距 → 镜筒伸缩：18mm 伸出最多，45mm 收回 */
+function updateLens(f: number) {
+    if (!lensGroup) return
+    const t = Math.min(Math.max((f - 18) / (45 - 18), 0), 1)
+    lensGroup.scale.x = 1.22 - 0.22 * t
+    draw()
+}
+
+watch(() => props.focal, (v) => updateLens(v))
+watch(() => props.aperture, (v) => updateAperture(v))
 
 // ── 渲染循环 ───────────────────────────────────────────────────
 function resize() {
@@ -267,6 +336,13 @@ function toggleShell() {
         m.opacity = on ? 0.22 : 1
         m.depthWrite = !on
         m.needsUpdate = true
+    }
+    // 镜筒也一起变透明，否则看不到内部的光圈
+    if (barrelMat) {
+        barrelMat.transparent = on
+        barrelMat.opacity = on ? 0.3 : 1
+        barrelMat.depthWrite = !on
+        barrelMat.needsUpdate = true
     }
     draw()
 }
