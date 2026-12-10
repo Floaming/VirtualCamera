@@ -273,13 +273,13 @@ function pick(e: PointerEvent) {
     placeLabels()
 }
 
-/* 选中的部件整体染一点蓝：比线框克制，圆角块上也不会出现难看的方框 */
-const tinted: any[] = []
+/* 选中的部件整体染一点蓝；按 mesh 克隆材质，避免共享材质把别的部件一起染上 */
+const tinted: Array<{ mesh: THREE.Mesh; orig: any; clone: any }> = []
 
 function clearTint() {
-    for (const m of tinted) {
-        m.emissive.setHex(0x000000)
-        m.emissiveIntensity = 1
+    for (const t of tinted) {
+        t.mesh.material = t.orig
+        t.clone.dispose()
     }
     tinted.length = 0
 }
@@ -292,10 +292,11 @@ function tintPart(part: string | null) {
         const m: any = (mesh as any).material
         if (!m || !m.emissive || !mesh.visible) return
         if (partAt(mesh) !== part) return
-        if (tinted.includes(m)) return
-        m.emissive.setHex(0x2b74d4)
-        m.emissiveIntensity = 0.55
-        tinted.push(m)
+        const clone = m.clone()
+        clone.emissive.setHex(0x2b74d4)
+        clone.emissiveIntensity = 0.5
+        tinted.push({ mesh, orig: m, clone })
+        mesh.material = clone
     })
     draw()
 }
@@ -349,30 +350,34 @@ function buildCamera() {
     barrelGeo.rotateZ(-Math.PI / 2) // 旋转体轴 Y → X
     const barrel = new THREE.Mesh(barrelGeo, matLens)
     barrel.position.x = -LENS_L
+    tag(barrel, 'lens')
     lensGroup.add(barrel)
     disposables.push(barrelGeo)
 
     // 变焦环 / 对焦环：橡胶质感，略粗一圈
-    addLens(tubeX(LENS_R + 0.9, 14.3), matRubber, -5.2 - 7.1)
-    addLens(tubeX(LENS_R - 0.3, 8.4), matRubber, -32.2 - 4.2)
+    tag(addLens(tubeX(LENS_R + 0.9, 14.3), matRubber, -5.2 - 7.1), 'lens')
+    tag(addLens(tubeX(LENS_R - 0.3, 8.4), matRubber, -32.2 - 4.2), 'lens')
 
     // 前端装饰环 + 平的前镜片 + 内圈遮光
-    addLens(tubeX(24.5, 0.6), matMetal, -43.4)
+    tag(addLens(tubeX(24.5, 0.6), matMetal, -43.4), 'lens')
 
     const glass = new THREE.Mesh(new THREE.CircleGeometry(20.4, 56), matGlass)
     glass.rotation.y = -Math.PI / 2
     glass.position.set(-43.25, 0, 0)
+    tag(glass, 'lens')
     lensGroup.add(glass)
 
     const inner = new THREE.Mesh(new THREE.CylinderGeometry(21.2, 21.2, 2.6, 48, 1, true), matDark)
     inner.rotation.z = -Math.PI / 2
     inner.position.set(-41.8, 0, 0)
+    tag(inner, 'lens')
     lensGroup.add(inner)
 
     // 七片光圈：一块带七边形孔的挡板，改 f 值时重建孔形
     aperture = new THREE.Mesh(new THREE.BufferGeometry(), matDark)
     aperture.rotation.y = -Math.PI / 2
     aperture.position.set(-24, 0, 0) // 放在镜筒中段，前后都能看到
+    tag(aperture, 'lens')
     lensGroup.add(aperture)
 
     // 叶片缝隙：七条从孔边向外的细线，避免只有"一个多边形洞"
