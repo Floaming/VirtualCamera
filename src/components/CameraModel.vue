@@ -152,32 +152,90 @@ function add(geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y = 0, z
     return m
 }
 
+// ── 部件拾取 ───────────────────────────────────────────────────
+const selected = ref<string | null>(null)
+let highlight: THREE.LineSegments | null = null
+
+function tag<T extends THREE.Object3D>(o: T, part: string): T {
+    o.userData.part = part
+    return o
+}
+
+/** 命中的物体属于哪个部件：优先看 userData，其次按材质/位置猜 */
+function partAt(o: THREE.Object3D): string | null {
+    if (typeof o.userData.part === 'string') return o.userData.part
+    const m = (o as THREE.Mesh).material as THREE.Material | undefined
+    if (m === matGrip) return 'grip'
+    if (m === matSensor) return 'sensor'
+    if (m === matLens || m === matRubber || m === matGlass) return 'lens'
+    const w = new THREE.Vector3()
+    o.getWorldPosition(w)
+    return w.x < -4 ? 'lens' : 'body'
+}
+
+function clearHighlight() {
+    if (highlight) {
+        highlight.parent?.remove(highlight)
+        highlight.geometry.dispose()
+        highlight = null
+    }
+}
+
+function pick(e: PointerEvent) {
+    if (!camera || !canvas.value || !scene) return
+    const r = canvas.value.getBoundingClientRect()
+    const ndc = new THREE.Vector2(
+        ((e.clientX - r.left) / r.width) * 2 - 1,
+        -((e.clientY - r.top) / r.height) * 2 + 1,
+    )
+    const ray = new THREE.Raycaster()
+    ray.setFromCamera(ndc, camera)
+    const hit = ray.intersectObjects(scene.children, true).find((h) => h.object.visible)
+    const part = hit ? partAt(hit.object) : null
+
+    clearHighlight()
+    selected.value = part === selected.value ? null : part
+
+    if (hit && selected.value) {
+        const obj = hit.object as THREE.Mesh
+        if (obj.geometry) {
+            highlight = new THREE.LineSegments(
+                new THREE.EdgesGeometry(obj.geometry, 22),
+                new THREE.LineBasicMaterial({ color: 0x2b74d4 }),
+            )
+            highlight.scale.setScalar(1.01)
+            obj.add(highlight)
+        }
+    }
+    placeLabels()
+}
+
 // ── 建模 ───────────────────────────────────────────────────────
 function buildCamera() {
     // 机身：正面在 x = 0，向后到 x = BODY_T
-    add(slab(BODY_T, BODY_W, BODY_H, 12), matBody, BODY_T / 2)
+    tag(add(slab(BODY_T, BODY_W, BODY_H, 12), matBody, BODY_T / 2), 'body')
 
     // 握柄：机身右前侧（z 正方向）凸出
-    const grip = add(slab(46, 26, 74, 11), matGrip, BODY_T * 0.52, -2, BODY_W / 2 - 6)
+    const grip = tag(add(slab(46, 26, 74, 11), matGrip, BODY_T * 0.52, -2, BODY_W / 2 - 6), 'grip')
     grip.rotation.x = 0.04
 
     // 取景器凸起（顶部靠中间）
-    add(slab(30, 42, 18, 8), matBody, BODY_T * 0.42, BODY_H / 2 + 6, 0)
+    tag(add(slab(30, 42, 18, 8), matBody, BODY_T * 0.42, BODY_H / 2 + 6, 0), 'body')
 
     // 顶部热靴
-    add(slab(22, 26, 3, 1), matMetal, BODY_T * 0.4, BODY_H / 2 + 16, 0)
+    tag(add(slab(22, 26, 3, 1), matMetal, BODY_T * 0.4, BODY_H / 2 + 16, 0), 'body')
 
     // 模式转盘 + 快门按钮
-    const dial = new THREE.Mesh(new THREE.CylinderGeometry(11, 11, 7, 32), matMetal)
+    const dial = tag(new THREE.Mesh(new THREE.CylinderGeometry(11, 11, 7, 32), matMetal), 'body')
     dial.position.set(BODY_T * 0.5, BODY_H / 2 + 4, -BODY_W * 0.3)
     scene!.add(dial)
 
-    const shutter = new THREE.Mesh(new THREE.CylinderGeometry(6.5, 6.5, 5, 24), matDark)
+    const shutter = tag(new THREE.Mesh(new THREE.CylinderGeometry(6.5, 6.5, 5, 24), matDark), 'body')
     shutter.position.set(BODY_T * 0.62, BODY_H / 2 + 3, BODY_W * 0.26)
     scene!.add(shutter)
 
     // 卡口：机身正面的金属环
-    add(tubeX(MOUNT_R + 1.5, 3), matMetal, 1.2)
+    tag(add(tubeX(MOUNT_R + 1.5, 3), matMetal, 1.2), 'body')
 
     // ── 镜头（沿 -x 伸出）────────────────────────────────────
     // 整组放在 lensGroup 里，原点在卡口面：改焦距时沿 x 缩放即可伸缩
@@ -331,7 +389,9 @@ function placeLabels() {
     const { w, h } = size.value
     const v = new THREE.Vector3()
 
-    placed.value = LABELS.map((l) => {
+    const list = selected.value ? LABELS.filter((l) => l.key === selected.value) : LABELS
+
+    placed.value = list.map((l) => {
         v.copy(l.p).project(camera!)
         const ax = (v.x * 0.5 + 0.5) * w
         const ay = (-v.y * 0.5 + 0.5) * h
@@ -374,6 +434,9 @@ onMounted(() => {
     renderer.toneMapping = THREE.ACESFilmicToneMapping
     renderer.toneMappingExposure = 1.18
 
+    el.addEventListener('pointerdown', pick)
+    el.style.cursor = 'pointer'
+
     scene = new THREE.Scene()
 
     // 环境贴图（程序生成，无外部文件）：给金属和玻璃提供反射
@@ -411,6 +474,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
     cancelAnimationFrame(raf)
     ro?.disconnect()
+    canvas.value?.removeEventListener('pointerdown', pick)
+    clearHighlight()
     for (const d of disposables) d.dispose()
     matBody.dispose()
     matGrip.dispose()
