@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
-import Icon from './Icon.vue'
 
 // ═══════════════════════════════════════════════════════════════
 // Canon EOS R50 + RF-S18-45 教学模型（单位：毫米，全部为真实尺寸）
@@ -154,6 +153,30 @@ function add(geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y = 0, z
 
 // ── 部件拾取 ───────────────────────────────────────────────────
 const selected = ref<string | null>(null)
+
+const PART_INFO: Record<string, { title: string; lines: string[] }> = {
+    body: {
+        title: '机身',
+        lines: ['116.3 × 85.5 × 68.8 mm', '电子前帘 / 电子快门', '2420 万像素 APS-C'],
+    },
+    lens: {
+        title: '镜头',
+        lines: ['RF-S 18–45mm 变焦', '7 组 7 片 · 滤镜 49mm', 'f/4.5–6.3（最小 f/22–32）'],
+    },
+    sensor: {
+        title: '传感器',
+        lines: ['22.3 × 14.9 mm CMOS', '6000 × 4000 · 像元 3.72 µm', 'ISO 100–32000'],
+    },
+    grip: {
+        title: '握柄',
+        lines: ['电池 LP-E17', '单卡 SD / SDHC / SDXC'],
+    },
+}
+
+const info = computed(() => (selected.value ? PART_INFO[selected.value] : null))
+
+const emit = defineEmits<{ toggle: [xray: boolean, exploded: boolean] }>()
+
 const exploded = ref(false)
 let explodeT = 0
 let sensorMesh: THREE.Mesh | null = null
@@ -440,6 +463,7 @@ function toggleShell() {
         m.depthWrite = !on
         m.needsUpdate = true
     }
+    emit('toggle', on, exploded.value)
     draw()
 }
 
@@ -447,6 +471,7 @@ function toggleShell() {
 function toggleExplode() {
     exploded.value = !exploded.value
     if (exploded.value) selected.value = null
+    emit('toggle', transparentShell.value, exploded.value)
     draw()
 }
 
@@ -538,14 +563,10 @@ onBeforeUnmount(() => {
             <span>{{ l.text }}</span>
         </div>
 
-        <button class="shellBtn" @click="toggleShell">
-            <Icon name="layers" :size="14" />
-            {{ transparentShell ? '实体' : '透视' }}
-        </button>
-        <button class="shellBtn explodeBtn" @click="toggleExplode">
-            <Icon name="box" :size="14" />
-            {{ exploded ? '合起' : '拆解' }}
-        </button>
+        <div v-if="info" class="partCard">
+            <h5>{{ info.title }}</h5>
+            <p v-for="line in info.lines" :key="line">{{ line }}</p>
+        </div>
     </div>
 </template>
 
@@ -607,18 +628,39 @@ onBeforeUnmount(() => {
     color: #6e6e73;
 }
 
-.shellBtn {
+/* 选中部件的说明卡：浮在画布左下角 */
+.partCard {
     position: absolute;
-    top: 8px;
-    right: 8px;
+    left: 12px;
+    bottom: 12px;
+    max-width: 240px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: rgb(255 255 255 / 0.94);
+    border: 1px solid var(--border);
+    box-shadow: 0 10px 30px rgb(0 0 0 / 0.1);
+    backdrop-filter: blur(8px);
 }
 
-/* 两个按钮并排：透视在右、拆解在它左边 */
-.explodeBtn {
-    right: 76px;
+.partCard h5 {
+    margin: 0 0 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
 }
 
-.shellBtn :deep(svg) {
-    margin-right: 2px;
+.partCard p {
+    margin: 0;
+    font-size: 11.5px;
+    line-height: 1.65;
+    color: #6e6e73;
+    font-variant-numeric: tabular-nums;
+}
+
+.partCard .tip {
+    display: block;
+    margin-top: 6px;
+    font-size: 10.5px;
+    color: var(--dim);
 }
 </style>
