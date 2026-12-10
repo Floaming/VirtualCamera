@@ -46,10 +46,11 @@ type Label = {
 
 // 标注锚点用真实毫米坐标；slot 是标签在画布上的落点（0..1）
 const LABELS: Label[] = [
-    { key: 'body', sym: '', text: '机身', p: new THREE.Vector3(BODY_T * 0.55, BODY_H / 2, 0), slot: [0.7, 0.16] },
-    { key: 'lens', sym: '', text: '镜头', p: new THREE.Vector3(-LENS_L * 0.55, LENS_R, 0), slot: [0.36, 0.14] },
-    { key: 'sensor', sym: 'w×h', text: '传感器', p: new THREE.Vector3(SENS_X, SENS_H / 2, 0), slot: [0.72, 0.52] },
-    { key: 'grip', sym: '', text: '握柄', p: new THREE.Vector3(BODY_T * 0.5, 0, BODY_W / 2), slot: [0.86, 0.78] },
+    // 引线排布：镜头贴左缘，其余三个靠右缘、按高度等距分布，避免互相压线
+    { key: 'body', sym: '', text: '机身', p: new THREE.Vector3(BODY_T * 0.55, BODY_H / 2, 0), slot: [0.87, 0.2] },
+    { key: 'lens', sym: '', text: '镜头', p: new THREE.Vector3(-LENS_L * 0.55, LENS_R, 0), slot: [0.1, 0.34] },
+    { key: 'sensor', sym: 'w×h', text: '传感器', p: new THREE.Vector3(SENS_X, SENS_H / 2, 0), slot: [0.87, 0.5] },
+    { key: 'grip', sym: '', text: '握柄', p: new THREE.Vector3(BODY_T * 0.5, 0, BODY_W / 2), slot: [0.87, 0.8] },
 ]
 
 const placed = ref<Array<{ key: string; sym: string; text: string; ax: number; ay: number; lx: number; ly: number; d: string }>>([])
@@ -178,6 +179,8 @@ const info = computed(() => (selected.value ? PART_INFO[selected.value] : null))
 const emit = defineEmits<{ toggle: [xray: boolean, exploded: boolean] }>()
 
 const exploded = ref(false)
+const hovered = ref<string | null>(null)
+let hoverLine: THREE.LineSegments | null = null
 let explodeT = 0
 let sensorMesh: THREE.Mesh | null = null
 let frameMesh: THREE.Mesh | null = null
@@ -208,6 +211,48 @@ function clearHighlight() {
     }
 }
 
+/** 给某个物体套一圈线框；颜色与粗细由调用方决定 */
+function outline(obj: THREE.Mesh, color: number, scale = 1.01): THREE.LineSegments | null {
+    if (!obj.geometry) return null
+    const line = new THREE.LineSegments(
+        new THREE.EdgesGeometry(obj.geometry, 22),
+        new THREE.LineBasicMaterial({ color }),
+    )
+    line.scale.setScalar(scale)
+    obj.add(line)
+    return line
+}
+
+function clearHover() {
+    if (hoverLine) {
+        hoverLine.parent?.remove(hoverLine)
+        hoverLine.geometry.dispose()
+        hoverLine = null
+    }
+    hovered.value = null
+}
+
+function move(e: PointerEvent) {
+    if (!camera || !canvas.value || !scene) return
+    const r = canvas.value.getBoundingClientRect()
+    const ndc = new THREE.Vector2(
+        ((e.clientX - r.left) / r.width) * 2 - 1,
+        -((e.clientY - r.top) / r.height) * 2 + 1,
+    )
+    const ray = new THREE.Raycaster()
+    ray.setFromCamera(ndc, camera)
+    const hit = ray.intersectObjects(scene.children, true).find((h) => h.object.visible)
+    const part = hit ? partAt(hit.object) : null
+
+    if (part === hovered.value) return
+    clearHover()
+    hovered.value = part
+    canvas.value.style.cursor = part ? 'pointer' : 'default'
+    if (hit && part && part !== selected.value) {
+        hoverLine = outline(hit.object as THREE.Mesh, 0xa8a8ae, 1.008)
+    }
+}
+
 function pick(e: PointerEvent) {
     if (!camera || !canvas.value || !scene) return
     const r = canvas.value.getBoundingClientRect()
@@ -222,17 +267,10 @@ function pick(e: PointerEvent) {
 
     clearHighlight()
     selected.value = part === selected.value ? null : part
+    clearHover()
 
     if (hit && selected.value) {
-        const obj = hit.object as THREE.Mesh
-        if (obj.geometry) {
-            highlight = new THREE.LineSegments(
-                new THREE.EdgesGeometry(obj.geometry, 22),
-                new THREE.LineBasicMaterial({ color: 0x2b74d4 }),
-            )
-            highlight.scale.setScalar(1.01)
-            obj.add(highlight)
-        }
+        highlight = outline(hit.object as THREE.Mesh, 0x2b74d4)
     }
     placeLabels()
 }
@@ -489,7 +527,9 @@ onMounted(() => {
     renderer.toneMappingExposure = 1.18
 
     el.addEventListener('pointerdown', pick)
-    el.style.cursor = 'pointer'
+    el.addEventListener('pointermove', move)
+    el.addEventListener('pointerleave', clearHover)
+    el.style.cursor = 'default'
 
     scene = new THREE.Scene()
 
@@ -529,7 +569,10 @@ onBeforeUnmount(() => {
     cancelAnimationFrame(raf)
     ro?.disconnect()
     canvas.value?.removeEventListener('pointerdown', pick)
+    canvas.value?.removeEventListener('pointermove', move)
+    canvas.value?.removeEventListener('pointerleave', clearHover)
     clearHighlight()
+    clearHover()
     for (const d of disposables) d.dispose()
     matBody.dispose()
     matGrip.dispose()
