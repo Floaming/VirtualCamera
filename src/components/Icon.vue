@@ -11,6 +11,7 @@ import { computed } from 'vue'
 import {
     ArrowDown,
     ArrowUp,
+    Box,
     ChevronDown,
     Download,
     Eye,
@@ -55,6 +56,7 @@ const MAP = {
     terminal: Terminal,
     pen: PenLine,
     layers: Layers,
+    box: Box,
     target: Target,
     sliders: SlidersHorizontal,
     settings: Settings2,

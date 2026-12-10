@@ -154,6 +154,10 @@ function add(geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y = 0, z
 
 // ── 部件拾取 ───────────────────────────────────────────────────
 const selected = ref<string | null>(null)
+const exploded = ref(false)
+let explodeT = 0
+let sensorMesh: THREE.Mesh | null = null
+let frameMesh: THREE.Mesh | null = null
 let highlight: THREE.LineSegments | null = null
 
 function tag<T extends THREE.Object3D>(o: T, part: string): T {
@@ -293,16 +297,18 @@ function buildCamera() {
     updateLens(props.focal)
 
     // 传感器：机身内部，面向 -x
-    const sensor = new THREE.Mesh(new THREE.PlaneGeometry(SENS_W, SENS_H), matSensor)
+    const sensor = tag(new THREE.Mesh(new THREE.PlaneGeometry(SENS_W, SENS_H), matSensor), 'sensor')
     sensor.rotation.y = -Math.PI / 2
     sensor.position.set(SENS_X, 0, 0)
     scene!.add(sensor)
+    sensorMesh = sensor
 
     // 传感器边框
-    const frame = new THREE.Mesh(new THREE.TorusGeometry(13.6, 0.7, 8, 4), matMetal)
+    const frame = tag(new THREE.Mesh(new THREE.TorusGeometry(13.6, 0.7, 8, 4), matMetal), 'sensor')
     frame.rotation.y = Math.PI / 2
     frame.position.set(SENS_X + 0.6, 0, 0)
     scene!.add(frame)
+    frameMesh = frame
 }
 
 /** 七边形内孔的光圈挡板 */
@@ -380,6 +386,16 @@ function resize() {
 
 function draw() {
     if (!renderer || !scene || !camera) return
+
+    // 拆解动画：每帧向目标靠近 12%
+    const target = exploded.value ? 1 : 0
+    if (Math.abs(explodeT - target) > 0.001) {
+        explodeT += (target - explodeT) * 0.12
+        if (lensGroup) lensGroup.position.x = -explodeT * 26
+        if (sensorMesh) sensorMesh.position.x = SENS_X + explodeT * 46
+        if (frameMesh) frameMesh.position.x = SENS_X + 0.6 + explodeT * 46
+    }
+
     renderer.render(scene, camera)
     placeLabels()
 }
@@ -388,6 +404,12 @@ function placeLabels() {
     if (!camera || !canvas.value) return
     const { w, h } = size.value
     const v = new THREE.Vector3()
+
+    // 拆解时零件位置已变，不再画引线（点了哪个部件就单独显示）
+    if (explodeT > 0.15 && !selected.value) {
+        placed.value = []
+        return
+    }
 
     const list = selected.value ? LABELS.filter((l) => l.key === selected.value) : LABELS
 
@@ -421,7 +443,14 @@ function toggleShell() {
     draw()
 }
 
-defineExpose({ toggleShell })
+// ── 拆解：镜头前移、传感器后移，露出内部 ──────────────────────
+function toggleExplode() {
+    exploded.value = !exploded.value
+    if (exploded.value) selected.value = null
+    draw()
+}
+
+defineExpose({ toggleShell, toggleExplode })
 
 onMounted(() => {
     const el = canvas.value!
@@ -513,6 +542,10 @@ onBeforeUnmount(() => {
             <Icon name="layers" :size="14" />
             {{ transparentShell ? '实体' : '透视' }}
         </button>
+        <button class="shellBtn explodeBtn" @click="toggleExplode">
+            <Icon name="box" :size="14" />
+            {{ exploded ? '合起' : '拆解' }}
+        </button>
     </div>
 </template>
 
@@ -578,6 +611,11 @@ onBeforeUnmount(() => {
     position: absolute;
     top: 8px;
     right: 8px;
+}
+
+/* 两个按钮并排：透视在右、拆解在它左边 */
+.explodeBtn {
+    right: 76px;
 }
 
 .shellBtn :deep(svg) {
