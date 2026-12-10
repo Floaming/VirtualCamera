@@ -82,11 +82,15 @@ const matGlass = new THREE.MeshPhysicalMaterial({
 })
 const matSensor = new THREE.MeshStandardMaterial({ color: 0x101826, metalness: 0.5, roughness: 0.35 })
 
+/** 光圈叶片缝隙的线色：比挡板略亮，透视时能看出层次 */
+const matSeam = new THREE.LineBasicMaterial({ color: 0x4e4e58 })
+
 const matLens = new THREE.MeshStandardMaterial({ color: 0x22222a, metalness: 0.45, roughness: 0.48 })
 
 let lensGroup: THREE.Group | null = null
 let aperture: THREE.Mesh | null = null
 let apertureGeo: THREE.BufferGeometry | null = null
+let seams: THREE.LineSegments | null = null
 
 /** 透视时要一起变透明的材质：整台相机（机身、握柄、镜头、卡口、取景器…） */
 shellMats = [matBody, matGrip, matMetal, matDark, matRubber, matLens, matSensor]
@@ -220,8 +224,13 @@ function buildCamera() {
     // 七片光圈：一块带七边形孔的挡板，改 f 值时重建孔形
     aperture = new THREE.Mesh(new THREE.BufferGeometry(), matDark)
     aperture.rotation.y = -Math.PI / 2
-    aperture.position.set(-15, 0, 0)
+    aperture.position.set(-24, 0, 0) // 放在镜筒中段，前后都能看到
     lensGroup.add(aperture)
+
+    // 叶片缝隙：七条从孔边向外的细线，避免只有"一个多边形洞"
+    seams = new THREE.LineSegments(new THREE.BufferGeometry(), matSeam)
+    seams.position.z = 0.15
+    aperture.add(seams)
     updateAperture(props.aperture)
     updateLens(props.focal)
 
@@ -264,6 +273,18 @@ function updateAperture(n: number) {
     apertureGeo?.dispose()
     apertureGeo = apertureGeometry(rIn)
     aperture.geometry = apertureGeo
+
+    // 叶片缝隙：七个顶点各拉一条到外缘的线
+    if (seams) {
+        const pts: THREE.Vector3[] = []
+        for (let i = 0; i < 7; i++) {
+            const a = (i / 7) * Math.PI * 2 + Math.PI / 2
+            pts.push(new THREE.Vector3(Math.cos(a) * rIn, Math.sin(a) * rIn, 0))
+            pts.push(new THREE.Vector3(Math.cos(a) * 24.4, Math.sin(a) * 24.4, 0))
+        }
+        seams.geometry.dispose()
+        seams.geometry = new THREE.BufferGeometry().setFromPoints(pts)
+    }
     draw()
 }
 
