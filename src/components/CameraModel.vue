@@ -68,7 +68,7 @@ onMounted(() => {
     scene = new THREE.Scene()
 
     const aspect = w / h
-    const viewH = 108
+    const viewH = 88
     camera = new THREE.OrthographicCamera((-viewH * aspect) / 2, (viewH * aspect) / 2, viewH / 2, -viewH / 2, 1, 2000)
     camera.position.set(130, 96, 165)
     camera.lookAt(-12, 4, 0)
@@ -119,7 +119,7 @@ function resize() {
     const h = el.clientHeight || 300
     if (w === size.value.w && h === size.value.h) return
     const aspect = w / h
-    const viewH = 108
+    const viewH = 88
     camera.left = (-viewH * aspect) / 2
     camera.right = (viewH * aspect) / 2
     camera.top = viewH / 2

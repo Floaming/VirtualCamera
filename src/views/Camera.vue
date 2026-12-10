@@ -440,9 +440,16 @@ h3:not(:first-child) {
     color: var(--dim);
 }
 
-/* 3D 卡片：铺满右栏，成为首屏主体 */
+/* 3D 卡片：铺满右栏并占据首屏，结果卡推到滚动区 */
+.diagramCard {
+    flex: none;
+    min-height: calc(100vh - 180px);
+    display: flex;
+    flex-direction: column;
+}
+
 .diagramCard :deep(.model) {
-    margin: 0 auto;
+    margin: auto 0;
 }
 
 /* 结果条：改参数后不用滚下去也能确认关键值 */
