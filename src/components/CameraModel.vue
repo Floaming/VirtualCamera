@@ -422,6 +422,41 @@ function buildRays() {
         ]
         raysGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), matLine))
     }
+
+    // 两个锥体的半透明面：物方锥（物面 → 孔径）与像方锥（孔径 → 像面）
+    const RL = 30 // 光圈面半径（示意：画到镜片口径，不是入射光瞳）
+    const ring = corners.map(([oy, oz]) => {
+        const len = Math.hypot(oy, oz)
+        return new THREE.Vector3(0, (oy / len) * RL, (oz / len) * RL)
+    })
+    const objPts = corners.map(([oy, oz]) => new THREE.Vector3(-d, oy, oz))
+    const senPts = corners.map(([, , sy, sz]) => new THREE.Vector3(SENS_X, sy, sz))
+
+    raysGroup.add(cone(objPts, ring, 0.07))
+    raysGroup.add(cone(ring, senPts, 0.12))
+}
+
+/** 用 8 个顶点拼一个四棱台（两端各 4 点，顺序一致） */
+function cone(a: THREE.Vector3[], b: THREE.Vector3[], opacity: number): THREE.Mesh {
+    const pos: number[] = []
+    for (let i = 0; i < 4; i++) {
+        const a0 = a[i], a1 = a[(i + 1) % 4]
+        const b0 = b[i], b1 = b[(i + 1) % 4]
+        pos.push(a0.x, a0.y, a0.z, a1.x, a1.y, a1.z, b1.x, b1.y, b1.z)
+        pos.push(a0.x, a0.y, a0.z, b1.x, b1.y, b1.z, b0.x, b0.y, b0.z)
+    }
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+    const mat = new THREE.MeshBasicMaterial({
+        color: 0x2b74d4,
+        transparent: true,
+        opacity,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+    })
+    const mesh = new THREE.Mesh(geo, mat)
+    mesh.renderOrder = 2
+    return mesh
 }
 
 function toggleRays() {
