@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import * as THREE from 'three'
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import Icon from './Icon.vue'
 
 // ═══════════════════════════════════════════════════════════════
@@ -13,10 +14,9 @@ const LENS_X = 0 // 镜头中心
 const SEN_X = 12 // 传感器
 const SEN_W = 9.6 // 传感器宽（= w）
 const SEN_H = 7.2 // 传感器高（= h）
-const LENS_LEN = 18 // 镜筒总长（从 -18 到 0）
-const BODY_W = 17 // 机身厚度（沿光轴）
-const BODY_H = 21 // 机身半高
-const BODY_D = 34 // 机身半深（横向）
+const BODY_W = 13 // 机身厚度（沿光轴）
+const BODY_H = 20 // 机身半高
+const BODY_D = 40 // 机身半深（横向）
 const F_X = 7.5 // 焦点（近似 v 的位置，教学示意）
 
 const OBJ_W = 46
@@ -73,7 +73,12 @@ onMounted(() => {
     camera.position.set(130, 96, 165)
     camera.lookAt(-12, 4, 0)
 
-    build()
+    try {
+        build()
+    } catch (e) {
+        console.error('[CameraModel]', e)
+        document.title = 'MODEL-ERR ' + (e as Error).message
+    }
 
     // 光
     const key = new THREE.DirectionalLight(0xffffff, 2.1)
@@ -86,6 +91,13 @@ onMounted(() => {
 
     const hemi = new THREE.HemisphereLight(0xffffff, 0x9aa0ad, 1.7)
     scene.add(hemi)
+
+    // 程序生成的环境贴图：不加它金属就是灰的
+    const pmrem = new THREE.PMREMGenerator(renderer)
+    const env = pmrem.fromScene(new RoomEnvironment(), 0.04)
+    scene.environment = env.texture
+    scene.environmentIntensity = 0.9
+    pmrem.dispose()
 
     ro = new ResizeObserver(() => resize())
     ro.observe(el)
@@ -121,40 +133,61 @@ function resize() {
 // 机身材质一开始就开 transparent：运行时再切 transparent 需要 needsUpdate，容易忘
 const matBody = new THREE.MeshStandardMaterial({ color: 0x3a3a40, metalness: 0.35, roughness: 0.5, transparent: true, opacity: 1 })
 const matBodyTop = new THREE.MeshStandardMaterial({ color: 0x45454c, metalness: 0.35, roughness: 0.45, transparent: true, opacity: 1 })
-const matLens = new THREE.MeshStandardMaterial({ color: 0x24242a, metalness: 0.4, roughness: 0.55 })
+const matLens = new THREE.MeshStandardMaterial({ color: 0x2a2a31, metalness: 0.28, roughness: 0.62 })
 const matRing = new THREE.MeshStandardMaterial({ color: 0xc9c9cf, metalness: 0.8, roughness: 0.3 })
 const matDark = new THREE.MeshStandardMaterial({ color: 0x17171b, metalness: 0.5, roughness: 0.4 })
 const matSensor = new THREE.MeshStandardMaterial({ color: 0x2b6a8f, metalness: 0.2, roughness: 0.6 })
 const matGlass = new THREE.MeshStandardMaterial({ color: 0x101018, metalness: 0.9, roughness: 0.15 })
-const edgeMat = new THREE.LineBasicMaterial({ color: 0x8f8f99, transparent: true, opacity: 0.55 })
 
 const shellMeshes: THREE.Mesh[] = []
 
-function edge(mesh: THREE.Mesh, geom: THREE.BufferGeometry) {
-    const e = new THREE.LineSegments(new THREE.EdgesGeometry(geom, 25), edgeMat)
-    e.position.copy(mesh.position)
-    e.rotation.copy(mesh.rotation)
-    scene!.add(e)
-    return e
-}
-
-function box(
-    w: number,
-    h: number,
-    d: number,
+// 圆角长方体：截面用圆角矩形，沿 x 挤出并倒角
+// 相机身上几乎没有直角，这一条决定了"像不像实体"
+function rbox(
+    dx: number,
+    dy: number,
+    dz: number,
+    r: number,
     mat: THREE.Material,
     x: number,
     y: number,
     z: number,
-    opts: { shell?: boolean; edges?: boolean } = {}
+    opts: { shell?: boolean } = {}
 ) {
-    const g = new THREE.BoxGeometry(w, h, d)
+    const w = dz
+    const h = dy
+    const rr = Math.min(r, Math.min(w, h) / 2 - 0.05)
+    const hw = w / 2 - rr
+    const hh = h / 2 - rr
+
+    const s = new THREE.Shape()
+    s.moveTo(-hw, -h / 2)
+    s.lineTo(hw, -h / 2)
+    s.quadraticCurveTo(w / 2, -h / 2, w / 2, -hh)
+    s.lineTo(w / 2, hh)
+    s.quadraticCurveTo(w / 2, h / 2, hw, h / 2)
+    s.lineTo(-hw, h / 2)
+    s.quadraticCurveTo(-w / 2, h / 2, -w / 2, hh)
+    s.lineTo(-w / 2, -hh)
+    s.quadraticCurveTo(-w / 2, -h / 2, -hw, -h / 2)
+
+    const bt = rr * 0.55
+    const g = new THREE.ExtrudeGeometry(s, {
+        depth: Math.max(0.2, dx - 2 * bt),
+        bevelEnabled: true,
+        bevelThickness: bt,
+        bevelSize: bt,
+        bevelSegments: 3,
+        curveSegments: 6,
+    })
+    g.center()
+
     const m = new THREE.Mesh(g, mat)
+    m.rotation.y = Math.PI / 2
     m.position.set(x, y, z)
     m.castShadow = true
     scene!.add(m)
     if (opts.shell) shellMeshes.push(m)
-    if (opts.edges !== false) edge(m, g)
     return m
 }
 
@@ -177,55 +210,70 @@ function cyl(
 }
 
 function build() {
-    // ── 机身（深灰，带倒角感的薄壳）────────────────────────
-    // 主体
-    box(BODY_W, BODY_H * 2, BODY_D, matBody, SEN_X + BODY_W / 2, 0, 0, { shell: true })
+    // ── 机身（圆角实体）────────────────────────────────────
+    rbox(BODY_W, BODY_H * 2, BODY_D, 2.6, matBody, SEN_X + BODY_W / 2, 0, 0, { shell: true })
     // 顶盖：略窄略浅，让轮廓有层次
-    box(BODY_W - 1.5, 3.4, BODY_D - 2.4, matBodyTop, SEN_X + BODY_W / 2, BODY_H + 1.2, 0, { shell: true })
+    rbox(BODY_W - 1.2, 3.6, BODY_D - 2.2, 1.6, matBodyTop, SEN_X + BODY_W / 2, BODY_H + 1.3, 0, { shell: true })
     // 取景器凸起（顶部前中）
-    box(7.2, 5, 15, matBodyTop, SEN_X - 1.2, BODY_H + 4.4, 0, { shell: true })
-    // 右手握把（靠 -z 一侧，向前凸出一点）
-    box(15, BODY_H * 2 - 2, 11.5, matBody, SEN_X + 3.4, -0.6, -BODY_D / 2 + 2.4, { shell: true })
+    rbox(7.4, 5.2, 15, 1.4, matBodyTop, SEN_X - 1.0, BODY_H + 4.6, 0, { shell: true })
+    // 右手握把：靠 -z 一侧，向前凸出
+    rbox(15, BODY_H * 2 - 2.4, 11.5, 5, matBody, SEN_X + 3.2, -0.8, -BODY_D / 2 + 2.6, { shell: true })
     // 快门按钮 + 模式拨盘
-    cyl(2.6, 2.6, 2.4, matDark, SEN_X + 4.5, { seg: 20 }).position.y = BODY_H + 3.2
-    cyl(3.6, 3.6, 2.8, matRing, SEN_X + 4.5, { seg: 24 }).position.set(SEN_X + 7.5, BODY_H + 3.4, -8)
+    cyl(2.6, 2.6, 2.4, matDark, SEN_X + 4.5, { seg: 20 }).position.set(SEN_X + 4.5, BODY_H + 3.4, 6)
+    cyl(3.6, 3.6, 2.8, matRing, SEN_X + 4.5, { seg: 24 }).position.set(SEN_X + 7.0, BODY_H + 3.4, -8)
 
     // ── 卡口环 ──────────────────────────────────────────────
-    const mount = new THREE.Mesh(new THREE.TorusGeometry(10.2, 0.85, 12, 40), matRing)
+    const mount = new THREE.Mesh(new THREE.TorusGeometry(10.2, 0.85, 14, 48), matRing)
     mount.rotation.y = Math.PI / 2
     mount.position.set(SEN_X - 0.4, 0, 0)
     scene!.add(mount)
 
-    // ── 镜头：四节 + 遮光罩，总长 18 ─────────────────────────
-    // 遮光罩（锥台）
-    cyl(13.2, 11.4, 3.6, matLens, -LENS_LEN + 1.8)
-    // 前圈（深色，带一圈亮环）
-    cyl(11.4, 11.4, 2.6, matDark, -LENS_LEN + 4.9)
-    const frontRim = new THREE.Mesh(new THREE.TorusGeometry(11.5, 0.55, 10, 40), matRing)
-    frontRim.rotation.y = Math.PI / 2
-    frontRim.position.set(-LENS_LEN + 3.7, 0, 0)
-    scene!.add(frontRim)
-    // 镜片（前组）
-    const glass = new THREE.Mesh(new THREE.CylinderGeometry(9.6, 9.6, 0.6, 32), matGlass)
-    glass.rotation.z = Math.PI / 2
-    glass.position.set(-LENS_LEN + 5.6, 0, 0)
-    scene!.add(glass)
-    // 对焦环（带两道细纹）
-    cyl(10.9, 10.9, 5.2, matLens, -LENS_LEN + 8.8)
-    for (const dx of [-1.8, 1.8]) {
-        const r = new THREE.Mesh(new THREE.TorusGeometry(11.0, 0.35, 8, 36), matDark)
-        r.rotation.y = Math.PI / 2
-        r.position.set(-LENS_LEN + 8.8 + dx, 0, 0)
-        scene!.add(r)
+    // ── 镜筒：一条剖面线绕轴旋转（锥度 + 台阶一次成型）──────────
+    // [半径, 轴向位置]，从卡口(0) 到前缘(-18)
+    const profile: Array<[number, number]> = [
+        [9.4, 0],
+        [9.6, -0.6],
+        [9.6, -2.2],
+        [10.4, -2.8],
+        [10.4, -6.8],
+        [10.9, -7.4],
+        [10.9, -11.2],
+        [11.4, -11.8],
+        [11.4, -14.4],
+        [13.1, -17.4],
+        [13.1, -18],
+    ]
+    const lathePts = profile.map(([r, a]) => new THREE.Vector2(r, a))
+    const barrel = new THREE.Mesh(new THREE.LatheGeometry(lathePts, 56), matLens)
+    barrel.rotation.z = -Math.PI / 2
+    scene!.add(barrel)
+
+    // 台阶处的细亮环：只留两条，多了像螺纹
+    for (const [x, rr] of [
+        [-14.45, 11.36],
+        [-11.85, 11.36],
+    ] as Array<[number, number]>) {
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(rr, 0.12, 8, 56), matRing)
+        ring.rotation.y = Math.PI / 2
+        ring.position.set(x, 0, 0)
+        scene!.add(ring)
     }
-    // 变焦环
-    cyl(10.4, 10.4, 4.4, matLens, -LENS_LEN + 13.6)
-    // 后节（接卡口）
-    cyl(9.6, 9.6, 3.2, matLens, -LENS_LEN + 17.4)
+
+    // 镜片（前组）
+    const glass = new THREE.Mesh(new THREE.CylinderGeometry(11.2, 11.2, 0.5, 48), matGlass)
+    glass.rotation.z = Math.PI / 2
+    glass.position.set(-15.9, 0, 0)
+    scene!.add(glass)
+    // 镜片外的压圈
+    const bezel = new THREE.Mesh(new THREE.TorusGeometry(11.5, 0.55, 12, 48), matDark)
+    bezel.rotation.y = Math.PI / 2
+    bezel.position.set(-17.6, 0, 0)
+    scene!.add(bezel)
+
     // 变焦环上的刻度带（一条亮线，示意"这里是操作环"）
-    const band = new THREE.Mesh(new THREE.TorusGeometry(10.5, 0.28, 8, 36), matRing)
+    const band = new THREE.Mesh(new THREE.TorusGeometry(10.05, 0.3, 8, 48), matRing)
     band.rotation.y = Math.PI / 2
-    band.position.set(-LENS_LEN + 15.2, 0, 0)
+    band.position.set(-5.0, 0, 0)
     scene!.add(band)
 
     // ── 传感器（装在机身内）──────────────────────────────────
@@ -258,7 +306,7 @@ function build() {
     const coneMat = new THREE.MeshBasicMaterial({
         color: 0x2b74d4,
         transparent: true,
-        opacity: 0.07,
+        opacity: 0.13,
         side: THREE.DoubleSide,
         depthWrite: false,
     })
