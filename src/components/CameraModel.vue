@@ -378,7 +378,7 @@ let raysGroup: THREE.Group | null = null
 const showRays = ref(false)
 
 /** 显示用物距：把真实 u 压到 60–180mm，否则物面会跑到画布外 */
-const uDisp = computed(() => 60 + 120 * (1 - Math.exp(-props.distance / 800)))
+const uDisp = computed(() => 60 + 180 * (1 - Math.exp(-props.distance / 800)))
 
 function buildRays() {
     if (!scene) return
@@ -642,8 +642,8 @@ onMounted(() => {
     const aspect = w / h
     camera = new THREE.OrthographicCamera((-VIEW_H * aspect) / 2, (VIEW_H * aspect) / 2, VIEW_H / 2, -VIEW_H / 2, 1, 2000)
     // 3/4 视角：从右前上方看，光轴朝屏幕左
-    camera.position.set(-132, 76, 150)
-    camera.lookAt(-6, -4, 0)
+    camera.position.set(-182, 76, 150)
+    camera.lookAt(-56, -4, 0)
 
     // 灯光
     scene.add(new THREE.AmbientLight(0xffffff, 0.62))
