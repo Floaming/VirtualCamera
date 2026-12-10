@@ -5,7 +5,7 @@ import { camera } from '../stores/camera'
 import Icon from '../components/Icon.vue'
 import NumField from '../components/NumField.vue'
 import Formula from '../components/Formula.vue'
-import OpticalDiagram from '../components/OpticalDiagram.vue'
+import CameraModel from '../components/CameraModel.vue'
 
 const FIELDS = [
     { key: 'sensorWidth', label: '传感器宽', sym: 'w', unit: 'mm', step: 0.1 },
@@ -203,8 +203,19 @@ function applyPreset(i: number) {
             </div>
 
             <section class="card noteCard diagramCard">
-                <h4>视场与成像</h4>
-                <OpticalDiagram />
+                <div class="cardHead">
+                    <h4>视场与成像</h4>
+                </div>
+                <CameraModel />
+
+                <div class="legend">
+                    <span><i>视场宽</i> {{ num(pick(scale ?? undefined, spec.hPixels), 1) }} mm</span>
+                    <span><i>视场高</i> {{ num(pick(scale ?? undefined, spec.vPixels), 1) }} mm</span>
+                    <span><i>横向视角</i> {{ num(m?.fovX, 1, '°') }}</span>
+                    <span><i>纵向视角</i> {{ num(m?.fovY, 1, '°') }}</span>
+                    <span><i>景深</i> {{ inf(m?.dof, 1) }} mm</span>
+                    <span><i>超焦距</i> {{ num(m?.hyperfocal, 0) }} mm</span>
+                </div>
             </section>
 
             <section class="card notes">
@@ -448,6 +459,70 @@ h4 {
     font-size: 12px;
     font-weight: 500;
     color: var(--dim);
+}
+
+/* 示意图卡片：标题 + 右侧视图切换 */
+.cardHead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+}
+
+.cardHead h4 {
+    margin: 0;
+}
+
+.segs {
+    display: inline-flex;
+    padding: 2px;
+    border-radius: 8px;
+    background: #f1f1f3;
+}
+
+.segs button {
+    height: 24px;
+    padding: 0 10px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    box-shadow: none;
+    font-size: 12px;
+    color: var(--dim);
+    transition: background var(--t) var(--ease), color var(--t) var(--ease);
+}
+
+.segs button:hover:not(.on) {
+    border-color: transparent;
+    background: transparent;
+    color: var(--text);
+    box-shadow: none;
+    transform: none;
+}
+
+.segs button.on {
+    background: #fff;
+    color: var(--text);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+}
+
+/* 3D 模型下方的参数速览：图上只标"位置类"，尺寸类放这里 */
+.legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+}
+
+.legend i {
+    font-style: normal;
+    color: var(--dim);
+    margin-right: 4px;
 }
 
 .row {
