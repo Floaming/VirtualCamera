@@ -28,11 +28,11 @@ const SENS_X = 34 // 传感器在机身内的位置
 
 const VIEW_H = 170 // 正交相机竖向视野（毫米）
 
-// 与左侧参数面板联动：焦距（18–45mm）、光圈（f/4.5–6.3）
-const props = withDefaults(defineProps<{ focal?: number; aperture?: number }>(), {
-    focal: 18,
-    aperture: 4.5,
-})
+// 与左侧参数面板联动：焦距（18–45mm）、光圈（f/4.5–6.3）、工作距离（mm）
+const props = withDefaults(
+    defineProps<{ focal?: number; aperture?: number; distance?: number }>(),
+    { focal: 18, aperture: 4.5, distance: 1000 },
+)
 
 const canvas = ref<HTMLCanvasElement | null>(null)
 
@@ -372,8 +372,69 @@ function buildCamera() {
     frameMesh = frame
 }
 
+// ── 光路：物面 → 镜头 → 传感器（距离压缩显示，角度保持真实）──────
+let raysGroup: THREE.Group | null = null
+const showRays = ref(false)
+
+/** 显示用物距：把真实 u 压到 60–180mm，否则物面会跑到画布外 */
+const uDisp = computed(() => 60 + 120 * (1 - Math.exp(-props.distance / 800)))
+
+function buildRays() {
+    if (!scene) return
+    if (raysGroup) {
+        scene.remove(raysGroup)
+        raysGroup.traverse((o) => {
+            const m = o as THREE.Mesh
+            if (m.geometry) m.geometry.dispose()
+        })
+    }
+    raysGroup = new THREE.Group()
+    raysGroup.visible = showRays.value
+    scene.add(raysGroup)
+
+    const d = uDisp.value
+    const k = d / SENS_X // 物面 / 像面 比例
+    const ow = (SENS_W * k) / 2
+    const oh = (SENS_H * k) / 2
+    const matLine = new THREE.LineBasicMaterial({ color: 0x2b74d4, transparent: true, opacity: 0.5 })
+
+    const rect = [
+        new THREE.Vector3(-d, -oh, -ow),
+        new THREE.Vector3(-d, oh, -ow),
+        new THREE.Vector3(-d, oh, ow),
+        new THREE.Vector3(-d, -oh, ow),
+        new THREE.Vector3(-d, -oh, -ow),
+    ]
+    raysGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(rect), matLine))
+
+    // 四条主光线：物面角 → 镜头中心 → 像面角（左右上下都翻转）
+    const corners: Array<[number, number, number, number]> = [
+        [-oh, -ow, SENS_H / 2, SENS_W / 2],
+        [-oh, ow, SENS_H / 2, -SENS_W / 2],
+        [oh, -ow, -SENS_H / 2, SENS_W / 2],
+        [oh, ow, -SENS_H / 2, -SENS_W / 2],
+    ]
+    for (const [oy, oz, sy, sz] of corners) {
+        const pts = [
+            new THREE.Vector3(-d, oy, oz),
+            new THREE.Vector3(0, 0, 0),
+            new THREE.Vector3(SENS_X, sy, sz),
+        ]
+        raysGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), matLine))
+    }
+}
+
+function toggleRays() {
+    showRays.value = !showRays.value
+    // 打开光路时顺带打开透视，否则光线会被机身挡住
+    if (showRays.value && !transparentShell.value) toggleShell()
+    if (raysGroup) raysGroup.visible = showRays.value
+    draw()
+}
+
 /** 七边形内孔的光圈挡板 */
 function apertureGeometry(rIn: number): THREE.BufferGeometry {
+
     const outer = 25
     const shape = new THREE.Shape()
     shape.absarc(0, 0, outer, 0, Math.PI * 2, false)
@@ -423,6 +484,7 @@ function updateLens(f: number) {
 
 watch(() => props.focal, (v) => updateLens(v))
 watch(() => props.aperture, (v) => updateAperture(v))
+watch(() => props.distance, () => buildRays())
 
 // ── 渲染循环 ───────────────────────────────────────────────────
 function resize() {
@@ -513,7 +575,7 @@ function toggleExplode() {
     draw()
 }
 
-defineExpose({ toggleShell, toggleExplode })
+defineExpose({ toggleShell, toggleExplode, toggleRays })
 
 onMounted(() => {
     const el = canvas.value!
@@ -558,6 +620,7 @@ onMounted(() => {
     scene.add(rim)
 
     buildCamera()
+    buildRays()
 
     ro = new ResizeObserver(() => resize())
     ro.observe(el)

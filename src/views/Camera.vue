@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, toRef } from 'vue'
+import { computed, ref, toRef } from 'vue'
 import { computeMetrics, mmPerPixel } from '../vision/camera'
 import { camera } from '../stores/camera'
 import Icon from '../components/Icon.vue'
@@ -73,6 +73,12 @@ const PRESETS = [
 ]
 
 const spec = camera.spec
+
+// 3D 视图的两个模式开关（状态由子组件回传，用于按钮高亮）
+const viewer = ref<InstanceType<typeof CameraModel> | null>(null)
+const xray = ref(false)
+const exploded = ref(false)
+const rays = ref(false)
 const distance = toRef(camera, 'distance')
 
 // 任何一项填成空或 0，公式就会产出 NaN——先挡在门外，界面显示「—」
@@ -176,8 +182,19 @@ function applyPreset(i: number) {
             <section class="card diagramCard">
                 <div class="cardHead">
                     <h4>视场与成像</h4>
+                    <div class="modes">
+                        <button :class="{ on: xray }" @click="viewer?.toggleShell()">透视</button>
+                        <button :class="{ on: exploded }" @click="viewer?.toggleExplode()">拆解</button>
+                        <button :class="{ on: rays }" @click="(rays = !rays), viewer?.toggleRays()">光路</button>
+                    </div>
                 </div>
-                <CameraModel :focal="spec.focalLength" :aperture="spec.fNumber" />
+                <CameraModel
+                    ref="viewer"
+                    :focal="spec.focalLength"
+                    :aperture="spec.fNumber"
+                    :distance="distance"
+                    @toggle="(x, e) => ((xray = x), (exploded = e))"
+                />
 
                 <div class="legend">
                     <span><i>视场宽</i> <b>{{ num(pick(scale ?? undefined, spec.hPixels), 1) }}</b> mm</span>
@@ -446,6 +463,38 @@ h3:not(:first-child) {
     min-height: calc(100vh - 180px);
     display: flex;
     flex-direction: column;
+}
+
+/* 模式切换：分段胶囊，参照频域页的手绘模式切换 */
+.modes {
+    display: inline-flex;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 999px;
+    background: var(--bg);
+}
+
+.modes button {
+    height: 24px;
+    padding: 0 12px;
+    border: none;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--dim);
+    font-size: 12px;
+    box-shadow: none;
+}
+
+.modes button:hover:not(:disabled) {
+    color: var(--text);
+    box-shadow: none;
+    border-color: transparent;
+}
+
+.modes button.on {
+    background: #fff;
+    color: var(--text);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
 }
 
 .diagramCard :deep(.model) {
