@@ -25,6 +25,7 @@ const MOUNT_R = 31 // 卡口半径
 const SENS_W = 22.3 // 传感器宽
 const SENS_H = 14.9 // 传感器高
 const SENS_X = 34 // 传感器在机身内的位置
+const GLASS_R = 20.4 // 前镜片半径（光路在前镜片处折向像面）
 
 const VIEW_H = 170 // 正交相机竖向视野（毫米）
 
@@ -407,29 +408,31 @@ function buildRays() {
     ]
     raysGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(rect), matLine))
 
-    // 四条主光线：物面角 → 镜头中心 → 像面角（左右上下都翻转）
+    // 四条主光线：物面角 → 前镜片 → 像面角（上下左右都翻转）
+    // 顺序必须首尾相接成环，否则四棱台的两条边会交叉成"蝴蝶结"
     const corners: Array<[number, number, number, number]> = [
         [-oh, -ow, SENS_H / 2, SENS_W / 2],
         [-oh, ow, SENS_H / 2, -SENS_W / 2],
-        [oh, -ow, -SENS_H / 2, SENS_W / 2],
         [oh, ow, -SENS_H / 2, -SENS_W / 2],
+        [oh, -ow, -SENS_H / 2, SENS_W / 2],
     ]
+    const BEND_X = -LENS_L // 光线在前镜片处折向像面
     for (const [oy, oz, sy, sz] of corners) {
+        const len = Math.hypot(oy, oz)
         const pts = [
             new THREE.Vector3(-d, oy, oz),
-            new THREE.Vector3(0, 0, 0),
+            new THREE.Vector3(BEND_X, (oy / len) * GLASS_R, (oz / len) * GLASS_R),
             new THREE.Vector3(SENS_X, sy, sz),
         ]
         raysGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), matLine))
     }
 
-    // 两个锥体的半透明面：物方锥（物面 → 孔径）与像方锥（孔径 → 像面）
-    const RL = 30 // 光圈面半径（示意：画到镜片口径，不是入射光瞳）
+    // 两个锥体的半透明面：物方锥（物面 → 前镜片）与像方锥（前镜片 → 像面）
+    const objPts = corners.map(([oy, oz]) => new THREE.Vector3(-d, oy, oz))
     const ring = corners.map(([oy, oz]) => {
         const len = Math.hypot(oy, oz)
-        return new THREE.Vector3(0, (oy / len) * RL, (oz / len) * RL)
+        return new THREE.Vector3(BEND_X, (oy / len) * GLASS_R, (oz / len) * GLASS_R)
     })
-    const objPts = corners.map(([oy, oz]) => new THREE.Vector3(-d, oy, oz))
     const senPts = corners.map(([, , sy, sz]) => new THREE.Vector3(SENS_X, sy, sz))
 
     raysGroup.add(cone(objPts, ring, 0.07))
