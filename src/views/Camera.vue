@@ -83,8 +83,6 @@ const ready = computed(
 const m = computed(() => (ready.value ? computeMetrics(spec, distance.value) : null))
 const scale = computed(() => (ready.value ? mmPerPixel(spec, distance.value) : null))
 const autoCoc = computed(() => (spec.sensorWidth / spec.hPixels) * 2)
-// 视场宽 = 每像素毫米 × 横向像素数（示意图上用这个标注物体平面）
-const fovW = computed(() => (scale.value === null ? NaN : scale.value * spec.hPixels))
 
 function num(v: number | undefined, digits = 2, suffix = '') {
     if (v === undefined || !Number.isFinite(v)) return '—'
@@ -205,14 +203,8 @@ function applyPreset(i: number) {
             </div>
 
             <section class="card noteCard diagramCard">
-                <h4>成像示意</h4>
-                <OpticalDiagram
-                    :u="distance"
-                    :f="spec.focalLength"
-                    :sensor-w="spec.sensorWidth"
-                    :sensor-h="spec.sensorHeight"
-                    :fov-w="fovW"
-                />
+                <h4>视场与成像</h4>
+                <OpticalDiagram />
             </section>
 
             <section class="card notes">
