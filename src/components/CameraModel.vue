@@ -82,15 +82,14 @@ const matGlass = new THREE.MeshPhysicalMaterial({
 })
 const matSensor = new THREE.MeshStandardMaterial({ color: 0x101826, metalness: 0.5, roughness: 0.35 })
 
-shellMats = [matBody, matGrip]
-
 const matLens = new THREE.MeshStandardMaterial({ color: 0x22222a, metalness: 0.45, roughness: 0.48 })
 
 let lensGroup: THREE.Group | null = null
 let aperture: THREE.Mesh | null = null
 let apertureGeo: THREE.BufferGeometry | null = null
-let barrelMat: THREE.MeshStandardMaterial | null = null
-barrelMat = matLens
+
+/** 透视时要一起变透明的材质：整台相机（机身、握柄、镜头、卡口、取景器…） */
+shellMats = [matBody, matGrip, matMetal, matDark, matRubber, matLens, matSensor]
 
 /** 往镜头组里加部件（组原点在卡口面，缩放即伸缩） */
 function addLens(geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y = 0, z = 0) {
@@ -327,22 +326,16 @@ function animate() {
     draw()
 }
 
-// ── 透视（半透明外壳）────────────────────────────────────────
+// ── 透视：整台相机半透明，露出内部结构 ────────────────────────
 function toggleShell() {
     transparentShell.value = !transparentShell.value
     const on = transparentShell.value
     for (const m of shellMats) {
         m.transparent = on
-        m.opacity = on ? 0.22 : 1
+        m.opacity = on ? 0.3 : 1
+        // 关掉深度写入，否则前面的壳会挡住里面的光圈和传感器
         m.depthWrite = !on
         m.needsUpdate = true
-    }
-    // 镜筒也一起变透明，否则看不到内部的光圈
-    if (barrelMat) {
-        barrelMat.transparent = on
-        barrelMat.opacity = on ? 0.3 : 1
-        barrelMat.depthWrite = !on
-        barrelMat.needsUpdate = true
     }
     draw()
 }
