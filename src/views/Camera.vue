@@ -7,15 +7,21 @@ import NumField from '../components/NumField.vue'
 import Formula from '../components/Formula.vue'
 import CameraModel from '../components/CameraModel.vue'
 
-const FIELDS = [
+const SENSOR_FIELDS = [
     { key: 'sensorWidth', label: '传感器宽', sym: 'w', unit: 'mm', step: 0.1 },
     { key: 'sensorHeight', label: '传感器高', sym: 'h', unit: 'mm', step: 0.1 },
     { key: 'hPixels', label: '横向像素', sym: 'W', unit: 'px', step: 64 },
     { key: 'vPixels', label: '纵向像素', sym: 'H', unit: 'px', step: 64 },
+] as const
+
+const OPTICAL_FIELDS = [
     { key: 'focalLength', label: '焦距', sym: 'f', unit: 'mm', step: 1 },
     { key: 'fNumber', label: '光圈', sym: 'N', unit: 'f/', step: 0.1 },
     { key: 'coc', label: '弥散圆', sym: 'c', unit: 'mm', step: 0.001 },
 ] as const
+
+// 只用于「是否填完整」的检查
+const ALL_FIELDS = [...SENSOR_FIELDS, ...OPTICAL_FIELDS]
 
 // 符号表：和左栏标签上的小斜体一一对应
 const SYMBOLS = [
@@ -72,7 +78,7 @@ const distance = toRef(camera, 'distance')
 // 任何一项填成空或 0，公式就会产出 NaN——先挡在门外，界面显示「—」
 const ready = computed(
     () =>
-        FIELDS.every((f) => {
+        ALL_FIELDS.every((f) => {
             const v = spec[f.key]
             return typeof v === 'number' && Number.isFinite(v) && v > 0
         }) &&
@@ -116,7 +122,17 @@ function applyPreset(i: number) {
         <aside class="panel">
             <h3><Icon name="settings" :size="13" />相机参数</h3>
 
-            <label v-for="f in FIELDS" :key="f.key" class="field">
+            <p class="group">传感器</p>
+            <label v-for="f in SENSOR_FIELDS" :key="f.key" class="field">
+                <span class="label">{{ f.label }}<i class="sym">{{ f.sym }}</i></span>
+                <span class="ctrl">
+                    <NumField v-model="spec[f.key]" :min="0" :step="f.step" />
+                    <em>{{ f.unit }}</em>
+                </span>
+            </label>
+
+            <p class="group">光学与拍摄条件</p>
+            <label v-for="f in OPTICAL_FIELDS" :key="f.key" class="field">
                 <span class="label">{{ f.label }}<i class="sym">{{ f.sym }}</i></span>
                 <span class="ctrl">
                     <NumField v-model="spec[f.key]" :min="0" :step="f.step" />
@@ -134,7 +150,7 @@ function applyPreset(i: number) {
 
             <p class="hint">弥散圆缺省取 2×像元 = {{ num(autoCoc, 4) }} mm</p>
 
-            <h3>常见传感器</h3>
+            <p class="group">常见传感器</p>
             <div class="presets">
                 <button v-for="(p, i) in PRESETS" :key="p.name" @click="applyPreset(i)">
                     {{ p.name }}
@@ -144,15 +160,33 @@ function applyPreset(i: number) {
 
         <main class="results">
             <section class="hero">
-                <p class="heroLabel">每像素对应</p>
-                <p class="heroValue">
-                    {{ scale === null ? '—' : num(scale, 4) }}
-                    <span>mm/px</span>
-                </p>
+                <div class="heroMain">
+                    <span class="heroLabel">每像素对应</span>
+                    <b class="heroValue">
+                        {{ scale === null ? '—' : num(scale, 4) }}
+                        <span>mm/px</span>
+                    </b>
+                </div>
                 <p v-if="scale !== null" class="heroNote">
                     100 px ≈ {{ num(scale * 100, 2) }} mm
                 </p>
                 <p v-else class="heroNote">参数填完整后显示</p>
+            </section>
+
+            <section class="card diagramCard">
+                <div class="cardHead">
+                    <h4>视场与成像</h4>
+                </div>
+                <CameraModel />
+
+                <div class="legend">
+                    <span><i>视场宽</i> {{ num(pick(scale ?? undefined, spec.hPixels), 1) }} mm</span>
+                    <span><i>视场高</i> {{ num(pick(scale ?? undefined, spec.vPixels), 1) }} mm</span>
+                    <span><i>横向视角</i> {{ num(m?.fovX, 1, '°') }}</span>
+                    <span><i>纵向视角</i> {{ num(m?.fovY, 1, '°') }}</span>
+                    <span><i>景深</i> {{ inf(m?.dof, 1) }} mm</span>
+                    <span><i>超焦距</i> {{ num(m?.hyperfocal, 0) }} mm</span>
+                </div>
             </section>
 
             <div class="cards">
@@ -202,24 +236,12 @@ function applyPreset(i: number) {
                 </section>
             </div>
 
-            <section class="card noteCard diagramCard">
-                <div class="cardHead">
-                    <h4>视场与成像</h4>
-                </div>
-                <CameraModel />
-
-                <div class="legend">
-                    <span><i>视场宽</i> {{ num(pick(scale ?? undefined, spec.hPixels), 1) }} mm</span>
-                    <span><i>视场高</i> {{ num(pick(scale ?? undefined, spec.vPixels), 1) }} mm</span>
-                    <span><i>横向视角</i> {{ num(m?.fovX, 1, '°') }}</span>
-                    <span><i>纵向视角</i> {{ num(m?.fovY, 1, '°') }}</span>
-                    <span><i>景深</i> {{ inf(m?.dof, 1) }} mm</span>
-                    <span><i>超焦距</i> {{ num(m?.hyperfocal, 0) }} mm</span>
-                </div>
-            </section>
-
-            <section class="card notes">
-                <h4>符号 · 公式</h4>
+            <details class="card notes">
+                <summary>
+                    符号与公式
+                    <span class="cnt">{{ SYMBOLS.length }} 个符号 · {{ FORMULAS.length }} 条公式</span>
+                    <Icon name="chevron" :size="14" class="caret" />
+                </summary>
 
                 <div class="symTable">
                     <div v-for="s in SYMBOLS" :key="s.tex" class="symRow">
@@ -233,7 +255,7 @@ function applyPreset(i: number) {
                     <span class="cap">{{ x.cap }}</span>
                     <Formula :tex="x.tex" />
                 </div>
-            </section>
+            </details>
         </main>
     </div>
 </template>
@@ -365,7 +387,18 @@ h3:not(:first-child) {
 }
 
 .hero {
-    padding: var(--pad-card);
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 14px var(--pad-card);
+}
+
+.heroMain {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    min-width: 0;
 }
 
 .heroLabel {
@@ -375,29 +408,95 @@ h3:not(:first-child) {
 }
 
 .heroValue {
-    margin: 4px 0 0;
-    font-size: 40px;
+    margin: 0;
+    font-size: 30px;
     font-weight: 600;
     letter-spacing: -0.02em;
     font-variant-numeric: tabular-nums;
+    line-height: 1.1;
 }
 
 .heroValue span {
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 400;
     color: var(--dim);
 }
 
 .heroNote {
-    margin: 8px 0 0;
-    font-size: 13px;
+    margin: 0;
+    font-size: 12px;
     color: var(--dim);
+    white-space: nowrap;
 }
 
 .cards {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
     gap: var(--gap);
+}
+
+/* 左栏分组标题 */
+.group {
+    margin: 2px 0 -2px;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    color: var(--dim);
+}
+
+/* 3D 卡片：限宽，把高度压到 240 左右，给结果卡腾地方 */
+.diagramCard :deep(.model) {
+    max-width: 660px;
+    margin: 0 auto;
+}
+
+/* 符号与公式：折叠面板，默认收起 */
+.notes {
+    padding: 0;
+}
+
+.notes > summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px var(--pad-card);
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    list-style: none;
+}
+
+.notes > summary::-webkit-details-marker {
+    display: none;
+}
+
+.notes > summary::after {
+    content: none;
+}
+
+.notes > summary .caret {
+    margin-left: auto;
+    color: var(--dim);
+    transition: transform var(--t) var(--ease);
+}
+
+.notes[open] > summary .caret {
+    transform: rotate(180deg);
+}
+
+.notes > summary .cnt {
+    font-size: 11px;
+    font-weight: 400;
+    color: var(--dim);
+}
+
+.notes > *:not(summary) {
+    padding-left: var(--pad-card);
+    padding-right: var(--pad-card);
+}
+
+.notes > .fRow:last-child {
+    padding-bottom: 14px;
 }
 
 /* 符号表：三列，符号用 KaTeX 排成数学体 */

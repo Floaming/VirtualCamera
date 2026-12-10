@@ -11,6 +11,7 @@ import { computed } from 'vue'
 import {
     ArrowDown,
     ArrowUp,
+    ChevronDown,
     Download,
     Eye,
     ImageDown,
@@ -39,6 +40,7 @@ const MAP = {
     'image-down': ImageDown,
     'arrow-up': ArrowUp,
     'arrow-down': ArrowDown,
+    chevron: ChevronDown,
     x: X,
     refresh: RefreshCw,
     reset: RotateCcw,
