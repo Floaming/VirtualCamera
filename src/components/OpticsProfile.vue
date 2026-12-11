@@ -1,0 +1,230 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+
+/**
+ * 2D 光学剖面，按教科书/视频的画法：
+ * 左：物方（后景深 ΔL2 / 前景深 ΔL1 + 景深总括号）
+ * 中：镜头 + 光阑 + 相机轮廓
+ * 右：像方（焦深、前焦深/后焦深）
+ * 底部：物距 / 像距 / 对焦距离
+ * 所有几何随参数实时重算，数值来自 measure.ts 的真实公式。
+ */
+const props = defineProps<{
+    distance: number
+    near: number
+    far: number
+    focal: number
+    aperture: number
+}>()
+
+const W = 1000
+const H = 700
+const AXIS = 380
+const X_OBJ = 200
+const X_LENS = 640
+const X_AP = 700
+const X_SENS = 930
+
+// 景深括号宽度：真值 (far-near)/u 映射到 40–220px
+const dofHalf = computed(() => {
+    const d = props.far - props.near
+    if (!(d > 0) || !(props.distance > 0)) return 40
+    const ratio = Math.min(d / props.distance, 0.6)
+    return 30 + ratio * 300
+})
+const xFar = computed(() => X_OBJ - dofHalf.value)
+const xNear = computed(() => X_OBJ + dofHalf.value)
+
+// 光阑开口：与 f/N 成反比（视觉压缩）
+const apR = computed(() => Math.min(120, 110 * Math.pow(2.8 / Math.max(props.aperture, 1), 0.6)))
+
+// 光锥必须穿过光阑开口
+const cone = computed(() => {
+    const r = apR.value
+    return `M ${X_OBJ} ${AXIS} L ${X_AP} ${AXIS - r} L ${X_SENS} ${AXIS} L ${X_AP} ${AXIS + r} Z`
+})
+
+</script>
+
+<template>
+    <div class="wrap">
+        <svg :viewBox="`0 0 ${W} ${H}`" class="optics" role="img" aria-label="光学剖面示意">
+            <!-- 光轴 -->
+            <line class="axis" :x1="30" :y1="AXIS" :x2="W - 30" :y2="AXIS" />
+
+            <!-- 相机轮廓 -->
+            <g class="body">
+                <rect x="552" y="270" width="108" height="220" rx="14" />
+                <line x1="576" y1="276" x2="576" y2="484" />
+                <line x1="600" y1="278" x2="600" y2="482" />
+                <path
+                    d="M 660 250 L 714 250 L 748 198 L 806 198 L 806 250 L 972 250
+                       L 972 418 L 936 418 L 936 490 L 686 490 L 660 506 Z"
+                />
+            </g>
+
+            <!-- 光锥 -->
+            <path class="beam" :d="cone" />
+
+            <!-- 镜头 -->
+            <path class="lens" :d="`M ${X_LENS - 8} ${AXIS - 110} Q ${X_LENS + 30} ${AXIS} ${X_LENS - 8} ${AXIS + 110} Q ${X_LENS - 46} ${AXIS} ${X_LENS - 8} ${AXIS - 110} Z`" />
+
+            <!-- 光阑 -->
+            <g class="stop">
+                <rect :x="X_AP - 13" :y="AXIS - apR - 9" width="26" height="9" rx="2" />
+                <rect :x="X_AP - 13" :y="AXIS + apR" width="26" height="9" rx="2" />
+                <text :x="X_AP + 24" :y="AXIS - apR - 12">光阑</text>
+            </g>
+
+            <!-- 传感器 -->
+            <line class="sensor" :x1="X_SENS" :y1="AXIS - 62" :x2="X_SENS" :y2="AXIS + 62" />
+
+            <!-- 物点 -->
+            <circle class="pt" :cx="X_OBJ" :cy="AXIS" r="7" />
+
+            <!-- 景深总括号 -->
+            <g class="dof">
+                <line :x1="xFar" :y1="150" :x2="xFar" :y2="118" />
+                <line :x1="xNear" :y1="150" :x2="xNear" :y2="118" />
+                <line :x1="xFar" :y1="124" :x2="xNear" :y2="124" />
+                <path :d="`M ${xFar + 24} 124 L ${xFar + 9} 116 L ${xFar + 9} 132 Z`" class="head" />
+                <path :d="`M ${xNear - 24} 124 L ${xNear - 9} 116 L ${xNear - 9} 132 Z`" class="head" />
+                <text :x="(xFar + xNear) / 2" y="106" text-anchor="middle" class="big">景深</text>
+                <line class="dash" :x1="xFar" :y1="150" :x2="xFar" :y2="AXIS + 62" />
+                <line class="dash" :x1="xNear" :y1="150" :x2="xNear" :y2="AXIS + 62" />
+            </g>
+
+            <!-- 后景深 / 前景深 分项 -->
+            <g class="dof">
+                <line :x1="xFar" :y1="452" :x2="X_OBJ" :y2="452" />
+                <path :d="`M ${xFar + 16} 452 L ${xFar + 2} 446 L ${xFar + 2} 458 Z`" class="head" />
+                <line :x1="xFar" :y1="442" :x2="xFar" :y2="466" />
+                <text :x="(xFar + X_OBJ) / 2" y="522" text-anchor="middle">后景深 ΔL2</text>
+
+                <line :x1="X_OBJ" :y1="492" :x2="xNear" :y2="492" />
+                <path :d="`M ${xNear - 16} 492 L ${xNear - 2} 486 L ${xNear - 2} 498 Z`" class="head" />
+                <line :x1="xNear" :y1="482" :x2="xNear" :y2="506" />
+                <text :x="(X_OBJ + xNear) / 2" y="570" text-anchor="middle">前景深 ΔL1</text>
+            </g>
+
+            <!-- 焦深 -->
+            <g class="dof">
+                <line :x1="X_SENS - 14" :y1="150" :x2="X_SENS - 14" :y2="118" />
+                <line :x1="X_SENS + 14" :y1="150" :x2="X_SENS + 14" :y2="118" />
+                <line :x1="X_SENS - 14" :y1="124" :x2="X_SENS + 14" :y2="124" />
+                <path :d="`M ${X_SENS - 32} 124 L ${X_SENS - 20} 116 L ${X_SENS - 20} 132 Z`" class="head" />
+                <path :d="`M ${X_SENS + 32} 124 L ${X_SENS + 20} 116 L ${X_SENS + 20} 132 Z`" class="head" />
+                <text :x="X_SENS" y="106" text-anchor="middle" class="big">焦深</text>
+                <line class="dash" :x1="X_SENS - 14" :y1="150" :x2="X_SENS - 14" :y2="AXIS + 40" />
+                <line class="dash" :x1="X_SENS + 14" :y1="150" :x2="X_SENS + 14" :y2="AXIS + 40" />
+                <text :x="X_SENS - 24" :y="AXIS + 86" text-anchor="end">前焦深</text>
+                <text :x="X_SENS + 24" :y="AXIS + 86">后焦深</text>
+            </g>
+
+            <!-- 底部尺寸 -->
+            <g class="dim">
+                <line :x1="X_OBJ" :y1="588" :x2="X_LENS" :y2="588" />
+                <line :x1="X_OBJ" :y1="580" :x2="X_OBJ" :y2="596" />
+                <line :x1="X_LENS" :y1="580" :x2="X_LENS" :y2="596" />
+                <text :x="(X_OBJ + X_LENS) / 2" :y="612" text-anchor="middle" class="big dimT">物距</text>
+
+                <line :x1="X_LENS" :y1="588" :x2="X_SENS" :y2="588" />
+                <line :x1="X_SENS" :y1="580" :x2="X_SENS" :y2="596" />
+                <text :x="(X_LENS + X_SENS) / 2" :y="612" text-anchor="middle" class="big dimT">像距</text>
+
+                <line :x1="X_OBJ" :y1="650" :x2="X_SENS" :y2="650" />
+                <line :x1="X_OBJ" :y1="642" :x2="X_OBJ" :y2="658" />
+                <line :x1="X_SENS" :y1="642" :x2="X_SENS" :y2="658" />
+                <text :x="(X_OBJ + X_SENS) / 2" :y="676" text-anchor="middle" class="big dimT">对焦距离</text>
+            </g>
+
+            <!-- 元件名 -->
+            <text :x="X_OBJ" :y="AXIS - 74" text-anchor="middle">物面</text>
+            <text :x="X_LENS - 4" :y="262" text-anchor="middle">镜头</text>
+            <text :x="X_SENS" :y="AXIS - 82" text-anchor="middle">传感器</text>
+        </svg>
+    </div>
+</template>
+
+<style scoped>
+.wrap {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 4px 10px;
+    min-height: 520px;
+}
+.optics {
+    width: 100%;
+    max-width: 1000px;
+    height: auto;
+}
+.axis {
+    stroke: var(--border-strong);
+    stroke-width: 1;
+    stroke-dasharray: 5 7;
+}
+.body {
+    fill: none;
+    stroke: #bdbdc2;
+    stroke-width: 1.4;
+}
+.beam {
+    fill: rgba(43, 116, 212, 0.14);
+    stroke: rgba(43, 116, 212, 0.5);
+    stroke-width: 1.2;
+}
+.lens {
+    fill: rgba(43, 116, 212, 0.16);
+    stroke: rgba(43, 116, 212, 0.6);
+    stroke-width: 1.2;
+}
+.sensor {
+    stroke: #4a4a50;
+    stroke-width: 6;
+    stroke-linecap: round;
+}
+.pt {
+    fill: #d98a00;
+}
+.stop rect {
+    fill: #d98a00;
+}
+.dof line {
+    stroke: #d98a00;
+    stroke-width: 1;
+}
+.dof .dash {
+    stroke-dasharray: 5 6;
+    opacity: 0.7;
+}
+.head {
+    fill: #d98a00;
+}
+.dim line {
+    stroke: #b9b9bf;
+    stroke-width: 1;
+}
+text {
+    font-size: 13px;
+    fill: var(--dim);
+}
+.dof text {
+    fill: #a5640a;
+    font-size: 13px;
+}
+.big {
+    font-size: 18px;
+    font-weight: 600;
+}
+.dof .big {
+    fill: #d98a00;
+}
+.dimT {
+    fill: #6e6e73;
+}
+.stop text {
+    fill: #a5640a;
+}
+</style>

@@ -28,7 +28,6 @@ const SENS_X = 34 // 传感器在机身内的位置
 const GLASS_R = 20.4 // 前镜片半径（光路在前镜片处折向像面）
 
 const VIEW_H = 196 // 默认正交视野（毫米），resize 时按画布比例重算
-const SPAN_X = 492 // 横向要装下的世界宽度（毫米）：物面左缘约 -382 → 机身右缘 +100
 
 // 与左侧参数面板联动：焦距（18–45mm）、光圈（f/4.5–6.3）、工作距离（mm）
 const props = withDefaults(
@@ -555,6 +554,15 @@ const MAP_A = 320 // 物距映射的渐近幅度（毫米）：越大，物面�
 const mapX = (u: number) => 60 + MAP_A * (1 - Math.exp(-u / 800))
 const uDisp = computed(() => mapX(props.distance))
 
+/** 景深远平面在画布上的 x（与 buildRays 里 ×2 放大保持一致） */
+function dofFarX(): number {
+    const u = props.distance
+    const near = props.near > 0 ? props.near : u
+    const far = props.far > u ? props.far : u
+    const mid = (mapX(near) + mapX(far)) / 2
+    return -(mid + (mapX(far) - mid) * 2)
+}
+
 function buildRays() {
     if (!scene) return
     if (raysGroup) {
@@ -825,6 +833,8 @@ watch(() => props.focal, (v) => updateLens(v))
 watch(() => props.aperture, (v) => updateAperture(v))
 watch(() => props.distance, () => buildRays())
 watch(() => [props.near, props.far], () => buildRays())
+// 参数变了，取景也跟着变（否则景深平面会被裁掉）
+watch(() => [props.distance, props.near, props.far], () => resize())
 
 // ── 渲染循环 ───────────────────────────────────────────────────
 function resize() {
@@ -837,16 +847,20 @@ function resize() {
     size.value = { w, h }
     renderer.setSize(w, h, false)
 
-    // 横向固定装下 300mm（物面 + 机身 + 余量），竖向随画布高度自适应，
-    // 这样画布变高时模型会自动放大，而不是留一圈空白
     const aspect = w / h
-    // 竖向至少保留 330mm：画布变高时模型不跟着放大（用户偏好原来的大小）
-    const vh = Math.max(SPAN_X / aspect, 330)
+    // 按内容取景：先算当前参数下真正的横向跨度（物面 / 景深远平面 / 机身右缘），
+    // 再让竖向视野恰好装得下 —— 任何窗口比例、任何光圈都不裁边
+    const farX = dofFarX()
+    const needLeft = Math.min(-uDisp.value - 70, farX - 70)
+    const needRight = 100
+    const spanX = needRight - needLeft
+    const vh = Math.max(spanX / aspect, 330)
     camera.left = (-vh * aspect) / 2
     camera.right = (vh * aspect) / 2
     camera.top = vh / 2
     camera.bottom = -vh / 2
     camera.updateProjectionMatrix()
+    camera.lookAt((needLeft + needRight) / 2, 14, 0)
     draw()
 }
 
