@@ -27,7 +27,8 @@ const SENS_H = 14.9 // 传感器高
 const SENS_X = 34 // 传感器在机身内的位置
 const GLASS_R = 20.4 // 前镜片半径（光路在前镜片处折向像面）
 
-const VIEW_H = 196 // 正交相机竖向视野（毫米）
+const VIEW_H = 196 // 默认正交视野（毫米），resize 时按画布比例重算
+const SPAN_X = 492 // 横向要装下的世界宽度（毫米）：物面左缘约 -382 → 机身右缘 +100
 
 // 与左侧参数面板联动：焦距（18–45mm）、光圈（f/4.5–6.3）、工作距离（mm）
 const props = withDefaults(
@@ -63,7 +64,7 @@ const LABELS: Label[] = [
     { key: 'sensor', sym: 'w×h', text: '传感器', p: new THREE.Vector3(SENS_X, SENS_H / 2, 0), slot: [0.8, 0.52], side: 'right' },
     { key: 'grip', sym: '', text: '握柄', p: new THREE.Vector3(BODY_T * 0.5, 0, BODY_W / 2), slot: [0.79, 0.79], side: 'right' },
     { key: 'theta', sym: 'θ/2', text: '', p: new THREE.Vector3(-LENS_L - 62, -16, 0), slot: [0.5, 0.78], side: 'right' },
-    { key: 'dof', sym: '', text: '景深', p: new THREE.Vector3(-178, -46, 0), slot: [0.2, 0.86], side: 'left', tone: 'amber' },
+    { key: 'dof', sym: '', text: '景深', p: new THREE.Vector3(-296, -40, 0), slot: [0.27, 0.88], side: 'left', tone: 'amber' },
     { key: 'fov', sym: '', text: '视场', p: new THREE.Vector3(-188, 44, -30), slot: [0.33, 0.24], side: 'right' },
 ]
 
@@ -432,7 +433,9 @@ let raysGroup: THREE.Group | null = null
 const showRays = ref(true)
 
 /** 显示用物距：把真实 u 压到 60–180mm，否则物面会跑到画布外 */
-const uDisp = computed(() => 60 + 180 * (1 - Math.exp(-props.distance / 800)))
+const MAP_A = 320 // 物距映射的渐近幅度（毫米）：越大，物面离镜头越远
+const mapX = (u: number) => 60 + MAP_A * (1 - Math.exp(-u / 800))
+const uDisp = computed(() => mapX(props.distance))
 
 function buildRays() {
     if (!scene) return
@@ -496,10 +499,10 @@ function buildRays() {
     // 景深体：近点/远点两片半透明面，夹出"只有这段清晰"的区间
     // 方向压缩后 940–1068mm 只差几个毫米，画面上放大 3 倍才看得见（示意，非等比）
     if (props.near > 0 && props.far > props.near) {
-        const dx = (u: number) => 60 + 180 * (1 - Math.exp(-u / 800))
+        const dx = mapX
         const mid = (dx(props.near) + dx(props.far)) / 2
         const plane = (u: number) => {
-            const x = -(mid + (dx(u) - mid) * 3)
+            const x = -(mid + (dx(u) - mid) * 2)
             const s = Math.abs(x) / SENS_X
             const w = (SENS_W * s) / 2
             const h = (SENS_H * s) / 2
@@ -646,8 +649,11 @@ function resize() {
     size.value = { w, h }
     renderer.setSize(w, h, false)
 
+    // 横向固定装下 300mm（物面 + 机身 + 余量），竖向随画布高度自适应，
+    // 这样画布变高时模型会自动放大，而不是留一圈空白
     const aspect = w / h
-    const vh = VIEW_H
+    // 竖向至少保留 330mm：画布变高时模型不跟着放大（用户偏好原来的大小）
+    const vh = Math.max(SPAN_X / aspect, 330)
     camera.left = (-vh * aspect) / 2
     camera.right = (vh * aspect) / 2
     camera.top = vh / 2
@@ -776,7 +782,7 @@ onMounted(() => {
     camera = new THREE.OrthographicCamera((-VIEW_H * aspect) / 2, (VIEW_H * aspect) / 2, VIEW_H / 2, -VIEW_H / 2, 1, 2000)
     // 3/4 视角：从右前上方看，光轴朝屏幕左
     camera.position.set(-182, 76, 150)
-    camera.lookAt(-56, 18, 0)
+    camera.lookAt(-141, 14, 0)
 
     // 灯光
     scene.add(new THREE.AmbientLight(0xffffff, 0.62))
@@ -851,7 +857,9 @@ onBeforeUnmount(() => {
 .model {
     position: relative;
     width: 100%;
-    aspect-ratio: 817 / 300;
+    flex: 1 1 auto;
+    min-height: 420px;
+    height: 100%;
     overflow: hidden;
 }
 
