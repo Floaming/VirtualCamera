@@ -59,26 +59,19 @@ type Label = {
 }
 
 // 标注锚点用真实毫米坐标；slot 是标签在画布上的落点（0..1）
-// 引出线按工程制图惯例：锚点 → 30/45/60° 斜线 → 水平肩线
+// 引出线：单段直线，锚点取轮廓外沿，不会出现锐角折点
 const LABELS: Label[] = [
     { key: 'body', sym: '', text: '机身', p: new THREE.Vector3(BODY_T * 0.55, BODY_H / 2, 0), slot: [0.79, 0.15], dir: 'up' },
-    { key: 'lens', sym: 'f', text: '镜头', p: new THREE.Vector3(-LENS_L * 0.55, LENS_R, 0), slot: [0.6, 0.29], dir: 'up' },
-    { key: 'sensor', sym: 'w×h', text: '传感器', p: new THREE.Vector3(SENS_X, SENS_H / 2, 0), slot: [0.8, 0.52], dir: 'up' },
+    { key: 'lens', sym: '', text: '镜头', p: new THREE.Vector3(-LENS_L * 0.55, LENS_R, 0), slot: [0.6, 0.29], dir: 'up' },
+    { key: 'sensor', sym: '', text: '传感器', p: new THREE.Vector3(SENS_X, SENS_H / 2, 0), slot: [0.8, 0.52], dir: 'up' },
     { key: 'grip', sym: '', text: '握柄', p: new THREE.Vector3(BODY_T * 0.5, 0, BODY_W / 2), slot: [0.79, 0.79], dir: 'down' },
-    { key: 'theta', sym: 'θ/2', text: '', p: new THREE.Vector3(-LENS_L - 62, -16, 0), slot: [0.5, 0.78], dir: 'down' },
-    { key: 'dof', sym: '', text: '景深', p: new THREE.Vector3(-296, -40, 0), slot: [0.27, 0.88], dir: 'down', tone: 'amber' },
+    { key: 'hzw', sym: '', text: '横向视角', p: new THREE.Vector3(-LENS_L * 0.55, LENS_R, 0), slot: [0.42, 0.94], dir: 'up' },
+    { key: 'dof', sym: '', text: '景深', p: new THREE.Vector3(-296, -40, 0), slot: [0.2, 0.94], dir: 'down', tone: 'amber' },
     { key: 'fov', sym: '', text: '视场', p: new THREE.Vector3(-188, 44, -30), slot: [0.33, 0.24], dir: 'down' },
 ]
 
-/** 标注上的实时数值：跟着左侧参数走，不写死 */
+/** 标注只写名称，不写数值（数值在左侧参数与结果卡里） */
 function labelText(l: Label): string {
-    if (l.key === 'sensor') return `${SENS_W} × ${SENS_H}`
-    if (l.key === 'lens') return `${props.focal} mm`
-    if (l.key === 'dof') {
-        return props.near > 0
-            ? `景深 ${Math.round(props.near)}–${Math.round(props.far)} mm`
-            : '景深'
-    }
     return l.text
 }
 
@@ -230,9 +223,9 @@ const PART_INFO: Record<string, { title: string; lines: string[] }> = {
         ],
     },
     theta: {
-        title: '视场半角 · θ/2',
+        title: '视场角 · θ',
         lines: [
-            '从光轴量到视场边缘的夹角，视场角 = 2·θ/2',
+            '传感器两端在光心张开的夹角，左右各 θ/2',
             'θ = 2·arctan(w / 2f)：传感器越宽、焦距越短，视角越大',
             '横向视角和纵向视角分开算，因为传感器是长方形',
         ],
@@ -266,6 +259,8 @@ let explodeT = 0
 let sensorMesh: THREE.Mesh | null = null
 let frameMesh: THREE.Mesh | null = null
 let highlight: THREE.LineSegments | null = null
+/** 视角弧两端的锚点，构建时写入，投影标注时取用 */
+const ARC_ANCHOR: Record<string, THREE.Vector3> = {}
 
 function tag<T extends THREE.Object3D>(o: T, part: string): T {
     o.userData.part = part
@@ -313,6 +308,30 @@ function clearHover() {
     hovered.value = null
 }
 
+/* ── 悬停标注：把该部件的所有网格都描一圈边 ─────────────────────── */
+const tagLines: THREE.LineSegments[] = []
+
+function hoverTag(key: string) {
+    clearTagHover()
+    const part = LABEL_PART[key]
+    if (!part || !scene) return
+    scene.traverse((o) => {
+        const m = o as THREE.Mesh
+        if (m.isMesh && m.userData.part === part) {
+            const l = outline(m, 0x2b74d4, 1.012)
+            if (l) tagLines.push(l)
+        }
+    })
+}
+
+function clearTagHover() {
+    for (const l of tagLines) {
+        l.parent?.remove(l)
+        l.geometry.dispose()
+    }
+    tagLines.length = 0
+}
+
 function move(e: PointerEvent) {
     if (!camera || !canvas.value || !scene) return
     const r = canvas.value.getBoundingClientRect()
@@ -355,7 +374,8 @@ const LABEL_PART: Record<string, string | null> = {
     lens: 'lens',
     sensor: 'sensor',
     grip: 'grip',
-    theta: null,
+    hzw: null,
+    vtw: null,
     dof: null,
     fov: null,
 }
@@ -582,16 +602,51 @@ function buildRays() {
         raysGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), matLine))
     }
 
-    // θ/2 半角弧：从光轴量到出射边缘光线，标在镜头后侧
-    {
-        const half = Math.atan(SENS_W / 2 / SENS_X) // 水平半视场角
-        const R = 70
-        const pts: THREE.Vector3[] = []
-        for (let i = 0; i <= 16; i++) {
-            const a = (half * i) / 16
-            pts.push(new THREE.Vector3(BEND_X - R * Math.cos(a), 0, R * Math.sin(a)))
+    // 视角弧：画在物面前方（离物面近），双端实心箭头，不写数值
+    if (raysGroup) {
+        const rg: THREE.Group = raysGroup
+        const matArrow = new THREE.MeshBasicMaterial({ color: 0x2b74d4, side: THREE.DoubleSide })
+        const halfH = Math.atan(SENS_W / 2 / SENS_X) // 水平半视场角
+        // 弧的圆心放在镜头光心，半径取到物面前 86% 处：两端正好落在光锥边缘上
+        const R = (d + BEND_X) * 0.97
+        // axis='z' 画在水平面（横向视角），axis='y' 画在竖直面（纵向视角）
+        const drawArc = (axis: 'z' | 'y', half: number) => {
+            const n = 24
+            const at = (a: number) =>
+                axis === 'z'
+                    ? new THREE.Vector3(BEND_X - R * Math.cos(a), 0, R * Math.sin(a))
+                    : new THREE.Vector3(BEND_X - R * Math.cos(a), R * Math.sin(a), 0)
+            const pts: THREE.Vector3[] = []
+            for (let i = 0; i <= n; i++) pts.push(at(-half + (2 * half * i) / n))
+            rg.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), matLine))
+
+            // 端点箭头：沿切线方向的小三角
+            const head = (a: number, dir: number) => {
+                const p = at(a)
+                const t =
+                    axis === 'z'
+                        ? new THREE.Vector3(Math.sin(a), 0, Math.cos(a))
+                        : new THREE.Vector3(Math.sin(a), Math.cos(a), 0)
+                const nrm =
+                    axis === 'z'
+                        ? new THREE.Vector3(Math.cos(a), 0, Math.sin(a))
+                        : new THREE.Vector3(Math.cos(a), Math.sin(a), 0)
+                const L = 7
+                const W = 2.6
+                // 实心三角箭头
+                const tri = new THREE.BufferGeometry().setFromPoints([
+                    p.clone().addScaledVector(t, dir * L),
+                    p.clone().addScaledVector(nrm, W),
+                    p.clone().addScaledVector(nrm, -W),
+                ])
+                tri.setIndex([0, 1, 2])
+                rg.add(new THREE.Mesh(tri, matArrow))
+            }
+            head(-half, -1)
+            head(half, 1)
         }
-        raysGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), matLine))
+        drawArc('z', halfH)
+        ARC_ANCHOR.hzw = new THREE.Vector3(BEND_X - R * Math.cos(halfH), 0, R * Math.sin(halfH))
     }
 
     // 景深体：近点/远点两片半透明面，夹出"只有这段清晰"的区间
@@ -636,6 +691,41 @@ function buildRays() {
             ]
             raysGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), matAmber))
         }
+        // 尺寸标注：两个临界平面下缘各引一条垂线，底部用一条水平线连起来
+        const yEnd = -Math.max(n.h, f.h) - 30
+        for (const p of [n, f]) {
+            raysGroup.add(
+                new THREE.Line(
+                    new THREE.BufferGeometry().setFromPoints([
+                        new THREE.Vector3(p.x, -p.h, 0),
+                        new THREE.Vector3(p.x, yEnd, 0),
+                    ]),
+                    matAmber,
+                ),
+            )
+        }
+        raysGroup.add(
+            new THREE.Line(
+                new THREE.BufferGeometry().setFromPoints([
+                    new THREE.Vector3(n.x, yEnd, 0),
+                    new THREE.Vector3(f.x, yEnd, 0),
+                ]),
+                matAmber,
+            ),
+        )
+        // 尺寸线两端的 45° 短斜线（工程制图习惯）
+        for (const p of [n, f]) {
+            raysGroup.add(
+                new THREE.Line(
+                    new THREE.BufferGeometry().setFromPoints([
+                        new THREE.Vector3(p.x - 6, yEnd - 6, 0),
+                        new THREE.Vector3(p.x + 6, yEnd + 6, 0),
+                    ]),
+                    matAmber,
+                ),
+            )
+        }
+        ARC_ANCHOR.dof = new THREE.Vector3((n.x + f.x) / 2, yEnd, 0)
     }
 
     // 两个锥体的半透明面：物方锥（物面 → 前镜片）与像方锥（前镜片 → 像面）
@@ -791,28 +881,24 @@ function placeLabels() {
     // θ/2 与景深只属于光路，光路关掉就一起收起
     const shown = showRays.value
         ? list
-        : list.filter((l) => l.key !== 'theta' && l.key !== 'dof' && l.key !== 'fov')
+        : list.filter((l) => l.key !== 'hzw' && l.key !== 'vtw' && l.key !== 'dof' && l.key !== 'fov')
 
     placed.value = shown.map((l) => {
-        v.copy(l.p).project(camera!)
+        v.copy(ARC_ANCHOR[l.key] ?? l.p).project(camera!)
         const ax = (v.x * 0.5 + 0.5) * w
         const ay = (-v.y * 0.5 + 0.5) * h
         const lx = Math.min(Math.max(l.slot[0] * w, 54), w - 54)
         const ly = Math.min(Math.max(l.slot[1] * h, 18), h - 18)
-        // 工程图引出线三型：h 水平 / up 上斜 / down 下斜，末端可带水平肩线
-        const kind = l.dir ?? 'up'
-        const sgn = lx >= ax ? 1 : -1
-        const shoulderY = kind === 'down' ? ly - 9 : ly + 16
-        const rise = Math.abs(shoulderY - ay)
-        const span = Math.abs(lx - ax)
-        // 角度从 30/45/60 里选：够宽就 30°，够陡就 60°，其余 45°
-        const deg = span > rise * 2 ? 30 : span < rise ? 60 : 45
-        const dx = kind === 'h' ? 0 : rise / Math.tan((deg * Math.PI) / 180)
-        const kneeX = ax + sgn * dx
-        const d =
-            kind === 'h'
-                ? `M ${ax.toFixed(1)} ${ay.toFixed(1)} L ${lx.toFixed(1)} ${ay.toFixed(1)}`
-                : `M ${ax.toFixed(1)} ${ay.toFixed(1)} L ${kneeX.toFixed(1)} ${shoulderY.toFixed(1)} L ${lx.toFixed(1)} ${shoulderY.toFixed(1)}`
+        // 两段式引线：45° 斜线 + 水平肩线（转折恒为钝角，不会出现锐角）
+        // 标签都放在图外（边距里），所以引线会走出画面边界
+        const half = 30
+        const gap = 8
+        const ex = lx + (ax >= lx ? -half - gap : half + gap) * 0.55
+        const shoulderY = ly
+        const dy = Math.abs(shoulderY - ay)
+        const dx = Math.min(dy, Math.abs(ex - ax) - 12)
+        const kneeX = ax + (ex >= ax ? dx : -dx)
+        const d = `M ${ax.toFixed(1)} ${ay.toFixed(1)} L ${kneeX.toFixed(1)} ${shoulderY.toFixed(1)} L ${ex.toFixed(1)} ${shoulderY.toFixed(1)}`
         return {
             key: l.key,
             sym: l.sym,
@@ -952,6 +1038,8 @@ onBeforeUnmount(() => {
             :class="['tag', l.tone, { on: selected === l.key }]"
             :style="{ left: l.lx + 'px', top: l.ly + 'px' }"
             @click.stop="pickLabel(l.key)"
+            @mouseenter="hoverTag(l.key)"
+            @mouseleave="clearTagHover()"
         >
             <i v-if="l.sym">{{ l.sym }}</i>
             <span>{{ l.text }}</span>
