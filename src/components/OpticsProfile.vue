@@ -38,23 +38,10 @@ const xNear = computed(() => X_OBJ + dofHalf.value)
 // 光阑开口：与 f/N 成反比（视觉压缩）
 const apR = computed(() => Math.min(120, 110 * Math.pow(2.8 / Math.max(props.aperture, 1), 0.6)))
 
-// 焦深边界处光锥的半高（真值很小，乘以 3 便于阅读）
+// 焦深边界处光锥的半高（真值很小）
 const deltaHalf = computed(() => {
     const r = (apR.value * 14) / (X_SENS - X_AP)
     return r
-})
-
-// 像距 v（薄透镜公式），再把焦距 f 换算成像素，用来标焦点 F
-const imageDist = computed(() => {
-    const f = props.focal
-    const u = props.distance
-    if (!(u > f) || !(f > 0)) return 0
-    return (f * u) / (u - f)
-})
-const X_F = computed(() => {
-    const v = imageDist.value
-    if (!(v > 0)) return X_SENS
-    return X_LENS + (props.focal / v) * (X_SENS - X_LENS)
 })
 
 // 光锥必须穿过光阑开口
@@ -106,16 +93,6 @@ const cone = computed(() => {
 
             <!-- 传感器 -->
             <line class="sensor" :x1="X_SENS" :y1="AXIS - 62" :x2="X_SENS" :y2="AXIS + 62" />
-
-            <!-- 焦点 F 与焦距 f：v 略大于 f，这条尺寸正好显出"对焦行程" -->
-            <circle class="pt" :cx="X_F" :cy="AXIS" r="4" />
-            <text :x="X_F - 6" :y="AXIS - 10">F</text>
-            <g class="dim">
-                <line :x1="X_LENS" :y1="AXIS + 76" :x2="X_F" :y2="AXIS + 76" />
-                <line :x1="X_LENS" :y1="AXIS + 68" :x2="X_LENS" :y2="AXIS + 84" />
-                <line :x1="X_F" :y1="AXIS + 68" :x2="X_F" :y2="AXIS + 84" />
-                <text :x="(X_LENS + X_F) / 2" :y="AXIS + 100" text-anchor="middle">焦距 f</text>
-            </g>
 
             <!-- 物点 -->
             <circle class="pt" :cx="X_OBJ" :cy="AXIS" r="7" />
