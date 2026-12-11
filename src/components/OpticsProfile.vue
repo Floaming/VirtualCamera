@@ -61,14 +61,14 @@ const cone = computed(() => {
                 <line x1="628" y1="300" x2="628" y2="472" />
                 <!-- 卡口环 -->
                 <rect x="668" y="316" width="14" height="140" rx="3" />
-                <!-- 机身：顶盖台阶 + 五棱镜 + 后背 + 底部 -->
+                <!-- 机身：斜肩 + 五棱镜 + 后背斜削 + 手柄圆角 -->
                 <path
-                    d="M 668 264 L 726 264 L 748 210 L 814 210 L 814 264 L 934 264
-                       L 934 292 L 962 292 L 962 470 L 934 470 L 934 504
-                       L 708 504 L 708 522 L 668 522 Z"
+                    d="M 668 268 L 722 268 L 750 212 L 812 212 L 840 268 L 930 268
+                       L 962 292 L 962 470 L 938 486 L 938 500 L 716 500
+                       L 700 518 Q 686 526 674 516 L 668 498 Z"
                 />
-                <!-- 五棱镜窗 + 快门钮 -->
-                <rect x="742" y="222" width="64" height="26" rx="3" />
+                <!-- 五棱镜窗 -->
+                <rect x="744" y="224" width="62" height="24" rx="3" />
 
             </g>
 
@@ -127,8 +127,16 @@ const cone = computed(() => {
                 <text :x="X_SENS" y="104" text-anchor="middle" class="big">焦深</text>
                 <line class="dash" :x1="X_SENS - 14" :y1="140" :x2="X_SENS - 14" :y2="AXIS + 40" />
                 <line class="dash" :x1="X_SENS + 14" :y1="140" :x2="X_SENS + 14" :y2="AXIS + 40" />
-                <text :x="X_SENS - 24" :y="AXIS + 86" text-anchor="end">前焦深</text>
-                <text :x="X_SENS + 24" :y="AXIS + 86">后焦深</text>
+                <!-- 前/后焦深：竖排，紧贴传感器两侧 -->
+                <text class="vert" :x="X_SENS - 34" :y="AXIS + 52">前焦深</text>
+                <text class="vert" :x="X_SENS + 46" :y="AXIS + 52">后焦深</text>
+                <!-- δ：像方弥散圆 -->
+                <line :x1="X_SENS + 6" :y1="AXIS - 12" :x2="X_SENS + 30" :y2="AXIS - 12" />
+                <line :x1="X_SENS + 6" :y1="AXIS + 12" :x2="X_SENS + 30" :y2="AXIS + 12" />
+                <line :x1="X_SENS + 22" :y1="AXIS - 12" :x2="X_SENS + 22" :y2="AXIS + 12" />
+                <path :d="`M ${X_SENS + 22} ${AXIS - 12} L ${X_SENS + 18} ${AXIS - 6} L ${X_SENS + 26} ${AXIS - 6} Z`" class="head" />
+                <path :d="`M ${X_SENS + 22} ${AXIS + 12} L ${X_SENS + 18} ${AXIS + 6} L ${X_SENS + 26} ${AXIS + 6} Z`" class="head" />
+                <text :x="X_SENS + 34" :y="AXIS + 30">δ</text>
             </g>
 
             <!-- 底部尺寸 -->
@@ -233,6 +241,10 @@ text {
 }
 .dimT {
     fill: #6e6e73;
+}
+.vert {
+    writing-mode: vertical-rl;
+    letter-spacing: 2px;
 }
 .stop text {
     fill: #a5640a;
