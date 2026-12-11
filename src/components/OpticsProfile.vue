@@ -38,6 +38,12 @@ const xNear = computed(() => X_OBJ + dofHalf.value)
 // 光阑开口：与 f/N 成反比（视觉压缩）
 const apR = computed(() => Math.min(120, 110 * Math.pow(2.8 / Math.max(props.aperture, 1), 0.6)))
 
+// 焦深边界处光锥的半高（真值很小，乘以 3 便于阅读）
+const deltaHalf = computed(() => {
+    const r = (apR.value * 14) / (X_SENS - X_AP)
+    return r
+})
+
 // 光锥必须穿过光阑开口
 const cone = computed(() => {
     const r = apR.value
@@ -130,13 +136,12 @@ const cone = computed(() => {
                 <!-- 前/后焦深：竖排，紧贴传感器两侧 -->
                 <text class="vert" :x="X_SENS - 34" :y="AXIS + 52">前焦深</text>
                 <text class="vert" :x="X_SENS + 46" :y="AXIS + 52">后焦深</text>
-                <!-- δ：像方弥散圆 -->
-                <line :x1="X_SENS + 6" :y1="AXIS - 12" :x2="X_SENS + 30" :y2="AXIS - 12" />
-                <line :x1="X_SENS + 6" :y1="AXIS + 12" :x2="X_SENS + 30" :y2="AXIS + 12" />
-                <line :x1="X_SENS + 22" :y1="AXIS - 12" :x2="X_SENS + 22" :y2="AXIS + 12" />
-                <path :d="`M ${X_SENS + 22} ${AXIS - 12} L ${X_SENS + 18} ${AXIS - 6} L ${X_SENS + 26} ${AXIS - 6} Z`" class="head" />
-                <path :d="`M ${X_SENS + 22} ${AXIS + 12} L ${X_SENS + 18} ${AXIS + 6} L ${X_SENS + 26} ${AXIS + 6} Z`" class="head" />
-                <text :x="X_SENS + 34" :y="AXIS + 30">δ</text>
+                <!-- δ：光锥与焦深边界交点处的锥高，引线带进焦深带中间
+                     （尺寸只有 ~10px，按制图惯例小尺寸不画箭头，只画界线 + 尺寸线） -->
+                <line :x1="X_SENS - 14" :y1="AXIS - deltaHalf" :x2="X_SENS + 16" :y2="AXIS - deltaHalf" />
+                <line :x1="X_SENS - 14" :y1="AXIS + deltaHalf" :x2="X_SENS + 16" :y2="AXIS + deltaHalf" />
+                <line :x1="X_SENS + 10" :y1="AXIS - deltaHalf" :x2="X_SENS + 10" :y2="AXIS + deltaHalf" />
+                <line :x1="X_SENS + 10" :y1="AXIS" :x2="X_SENS + 22" :y2="AXIS" /><text :x="X_SENS + 26" :y="AXIS + 4">δ</text>
             </g>
 
             <!-- 底部尺寸 -->

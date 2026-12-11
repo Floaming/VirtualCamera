@@ -18,7 +18,7 @@ const SENSOR_FIELDS = [
 const OPTICAL_FIELDS = [
     { key: 'focalLength', label: '焦距', sym: 'f', unit: 'mm', step: 1 },
     { key: 'fNumber', label: '光圈', sym: 'N', unit: 'f/', step: 0.1 },
-    { key: 'coc', label: '弥散圆', sym: 'c', unit: 'mm', step: 0.001 },
+    { key: 'coc', label: '弥散圆', sym: 'δ', unit: 'mm', step: 0.001 },
 ] as const
 
 // 只用于「是否填完整」的检查
@@ -28,7 +28,7 @@ const ALL_FIELDS = [...SENSOR_FIELDS, ...OPTICAL_FIELDS]
 const SYMBOLS = [
     { tex: String.raw`f`, what: '焦距', unit: 'mm' },
     { tex: String.raw`N`, what: '光圈数（f/N）', unit: '—' },
-    { tex: String.raw`c`, what: '弥散圆直径', unit: 'mm' },
+    { tex: String.raw`\delta`, what: '弥散圆直径', unit: 'mm' },
     { tex: String.raw`u`, what: '工作距离', unit: 'mm' },
     { tex: String.raw`v`, what: '像距', unit: 'mm' },
     { tex: String.raw`\Delta x,\ \Delta y`, what: '像元尺寸', unit: 'mm/px' },
@@ -57,7 +57,7 @@ const FORMULAS = [
     },
     {
         cap: '超焦距',
-        tex: String.raw`H=\dfrac{f^{2}}{Nc}+f`,
+        tex: String.raw`H=\dfrac{f^{2}}{N\delta}+f`,
     },
     {
         cap: '景深',
