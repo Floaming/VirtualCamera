@@ -54,19 +54,33 @@ type Label = {
     side?: 'right' | 'left'
     /** 暖色用于景深一类"区间"标注，和光路的蓝区分开 */
     tone?: 'amber'
+    /** 引出线方向：水平 / 上斜 / 下斜 */
+    dir?: 'h' | 'up' | 'down'
 }
 
 // 标注锚点用真实毫米坐标；slot 是标签在画布上的落点（0..1）
-// 引出线统一：从锚点沿 45° 斜出，再折成水平"肩线"，文字压在肩线下方
+// 引出线按工程制图惯例：锚点 → 30/45/60° 斜线 → 水平肩线
 const LABELS: Label[] = [
-    { key: 'body', sym: '', text: '机身', p: new THREE.Vector3(BODY_T * 0.55, BODY_H / 2, 0), slot: [0.79, 0.15], side: 'right' },
-    { key: 'lens', sym: '', text: '镜头', p: new THREE.Vector3(-LENS_L * 0.55, LENS_R, 0), slot: [0.6, 0.29], side: 'right' },
-    { key: 'sensor', sym: 'w×h', text: '传感器', p: new THREE.Vector3(SENS_X, SENS_H / 2, 0), slot: [0.8, 0.52], side: 'right' },
-    { key: 'grip', sym: '', text: '握柄', p: new THREE.Vector3(BODY_T * 0.5, 0, BODY_W / 2), slot: [0.79, 0.79], side: 'right' },
-    { key: 'theta', sym: 'θ/2', text: '', p: new THREE.Vector3(-LENS_L - 62, -16, 0), slot: [0.5, 0.78], side: 'right' },
-    { key: 'dof', sym: '', text: '景深', p: new THREE.Vector3(-296, -40, 0), slot: [0.27, 0.88], side: 'left', tone: 'amber' },
-    { key: 'fov', sym: '', text: '视场', p: new THREE.Vector3(-188, 44, -30), slot: [0.33, 0.24], side: 'right' },
+    { key: 'body', sym: '', text: '机身', p: new THREE.Vector3(BODY_T * 0.55, BODY_H / 2, 0), slot: [0.79, 0.15], dir: 'up' },
+    { key: 'lens', sym: 'f', text: '镜头', p: new THREE.Vector3(-LENS_L * 0.55, LENS_R, 0), slot: [0.6, 0.29], dir: 'up' },
+    { key: 'sensor', sym: 'w×h', text: '传感器', p: new THREE.Vector3(SENS_X, SENS_H / 2, 0), slot: [0.8, 0.52], dir: 'up' },
+    { key: 'grip', sym: '', text: '握柄', p: new THREE.Vector3(BODY_T * 0.5, 0, BODY_W / 2), slot: [0.79, 0.79], dir: 'down' },
+    { key: 'theta', sym: 'θ/2', text: '', p: new THREE.Vector3(-LENS_L - 62, -16, 0), slot: [0.5, 0.78], dir: 'down' },
+    { key: 'dof', sym: '', text: '景深', p: new THREE.Vector3(-296, -40, 0), slot: [0.27, 0.88], dir: 'down', tone: 'amber' },
+    { key: 'fov', sym: '', text: '视场', p: new THREE.Vector3(-188, 44, -30), slot: [0.33, 0.24], dir: 'down' },
 ]
+
+/** 标注上的实时数值：跟着左侧参数走，不写死 */
+function labelText(l: Label): string {
+    if (l.key === 'sensor') return `${SENS_W} × ${SENS_H}`
+    if (l.key === 'lens') return `${props.focal} mm`
+    if (l.key === 'dof') {
+        return props.near > 0
+            ? `景深 ${Math.round(props.near)}–${Math.round(props.far)} mm`
+            : '景深'
+    }
+    return l.text
+}
 
 const placed = ref<
     Array<{
@@ -184,20 +198,60 @@ const selected = ref<string | null>(null)
 
 const PART_INFO: Record<string, { title: string; lines: string[] }> = {
     body: {
-        title: '机身',
-        lines: ['116.3 × 85.5 × 68.8 mm', '电子前帘 / 电子快门', '2420 万像素 APS-C'],
+        title: '机身 · Body',
+        lines: [
+            '遮光、避震，把镜头固定在传感器正前方',
+            '本身不参与成像——画质由镜头与传感器决定',
+            '单反有反光镜和五棱镜；微单取消后机身薄得多',
+        ],
     },
     lens: {
-        title: '镜头',
-        lines: ['RF-S 18–45mm 变焦', '7 组 7 片 · 滤镜 49mm', 'f/4.5–6.3（最小 f/22–32）'],
+        title: '镜头 · Lens',
+        lines: [
+            '把物方的光收进机身，在传感器上会聚成像',
+            '焦距 f 决定视场角：f 越小视角越宽，f 越大越远',
+            '光圈 N 决定进光量与景深：N 越小，景深越浅',
+        ],
     },
     sensor: {
-        title: '传感器',
-        lines: ['22.3 × 14.9 mm CMOS', '6000 × 4000 · 像元 3.72 µm', 'ISO 100–32000'],
+        title: '传感器 · Sensor',
+        lines: [
+            '把光转换成电信号，是画质的最终来源',
+            '尺寸 w×h 决定同焦距下的视场，也决定 mm/px',
+            '像元越小，同尺寸下像素越多，但单个像元进光越少',
+        ],
     },
     grip: {
-        title: '握柄',
-        lines: ['电池 LP-E17', '单卡 SD / SDHC / SDXC'],
+        title: '握柄 · Grip',
+        lines: [
+            '容纳电池与存储卡，提供握持重心',
+            '机身内部还有主板、散热与各种接口',
+            '它的大小由电池仓决定，不是光学上的需要',
+        ],
+    },
+    theta: {
+        title: '视场半角 · θ/2',
+        lines: [
+            '从光轴量到视场边缘的夹角，视场角 = 2·θ/2',
+            'θ = 2·arctan(w / 2f)：传感器越宽、焦距越短，视角越大',
+            '横向视角和纵向视角分开算，因为传感器是长方形',
+        ],
+    },
+    dof: {
+        title: '景深 · DOF',
+        lines: [
+            '在传感器上仍然"足够清晰"的那段物距范围',
+            '光圈 N 越小、焦距 f 越长、物距 u 越近，景深越浅',
+            '近点 / 远点由超焦距 H 和物距共同决定',
+        ],
+    },
+    fov: {
+        title: '视场 · FOV',
+        lines: [
+            '镜头能"看到"的物方矩形，四条边由视场角决定',
+            '物越远，这个矩形越大——所以近处拍不全、远处拍得全',
+            '工作台里"视场宽 405.6 mm"就是这块矩形的宽',
+        ],
     },
 }
 
@@ -290,13 +344,57 @@ function pick(e: PointerEvent) {
     const ray = new THREE.Raycaster()
     ray.setFromCamera(ndc, camera)
     const hit = ray.intersectObjects(scene.children, true).find((h) => h.object.visible)
-    const part = hit ? partAt(hit.object) : null
 
     clearHighlight()
-    selected.value = part === selected.value ? null : part
-    clearHover()
-    tintPart(selected.value)
+    selectPart(hit ? partAt(hit.object) : null)
+}
+
+/* ── 选中：部件或概念标注，共用一张知识卡 ─────────────────────── */
+const LABEL_PART: Record<string, string | null> = {
+    body: 'body',
+    lens: 'lens',
+    sensor: 'sensor',
+    grip: 'grip',
+    theta: null,
+    dof: null,
+    fov: null,
+}
+const REAL_PARTS = new Set(['body', 'lens', 'sensor', 'grip'])
+
+// 从标注进入传感器时自动开透视，退出时还原
+let shellBackup: boolean | null = null
+
+function selectPart(part: string | null, fromLabel = false) {
+    if (selected.value === part) {
+        clearSelection()
+        return
+    }
+    selected.value = part
+    tintPart(part && REAL_PARTS.has(part) ? part : null)
+    if (fromLabel && part === 'sensor' && !transparentShell.value) {
+        shellBackup = false
+        toggleShell()
+    }
+    clearHighlight()
     placeLabels()
+    draw()
+}
+
+function clearSelection() {
+    selected.value = null
+    tintPart(null)
+    clearHighlight()
+    if (shellBackup !== null) {
+        if (transparentShell.value !== shellBackup) toggleShell()
+        shellBackup = null
+    }
+    placeLabels()
+    draw()
+}
+
+/** 点标注：选中对应部件（没有实体就只弹卡），并在需要时开透视 */
+function pickLabel(key: string) {
+    selectPart(LABEL_PART[key] ?? key, true)
 }
 
 /* 选中的部件整体染一点蓝；按 mesh 克隆材质，避免共享材质把别的部件一起染上 */
@@ -693,27 +791,39 @@ function placeLabels() {
     // θ/2 与景深只属于光路，光路关掉就一起收起
     const shown = showRays.value
         ? list
-        : list.filter((l) => l.key !== 'theta' && l.key !== 'dof')
+        : list.filter((l) => l.key !== 'theta' && l.key !== 'dof' && l.key !== 'fov')
 
     placed.value = shown.map((l) => {
         v.copy(l.p).project(camera!)
         const ax = (v.x * 0.5 + 0.5) * w
         const ay = (-v.y * 0.5 + 0.5) * h
-        const lx = Math.min(Math.max(l.slot[0] * w, 46), w - 46)
-        const ly = Math.min(Math.max(l.slot[1] * h, 16), h - 16)
-        // 工程图引出线：锚点 → 45° 斜线 → 水平肩线，文字压在肩线下方
-        const dir = lx >= ax ? 1 : -1
-        const shoulderY = ly - 9
-        const rise = shoulderY - ay
-        const run = Math.min(Math.abs(rise), Math.abs(lx - ax) - 10)
-        const step = Math.max(run, 10)
-        const kneeX = ax + dir * step
-        const kneeY = ay + Math.sign(rise) * step
+        const lx = Math.min(Math.max(l.slot[0] * w, 54), w - 54)
+        const ly = Math.min(Math.max(l.slot[1] * h, 18), h - 18)
+        // 工程图引出线三型：h 水平 / up 上斜 / down 下斜，末端可带水平肩线
+        const kind = l.dir ?? 'up'
+        const sgn = lx >= ax ? 1 : -1
+        const shoulderY = kind === 'down' ? ly - 9 : ly + 16
+        const rise = Math.abs(shoulderY - ay)
+        const span = Math.abs(lx - ax)
+        // 角度从 30/45/60 里选：够宽就 30°，够陡就 60°，其余 45°
+        const deg = span > rise * 2 ? 30 : span < rise ? 60 : 45
+        const dx = kind === 'h' ? 0 : rise / Math.tan((deg * Math.PI) / 180)
+        const kneeX = ax + sgn * dx
         const d =
-            `M ${ax.toFixed(1)} ${ay.toFixed(1)} ` +
-            `L ${kneeX.toFixed(1)} ${kneeY.toFixed(1)} ` +
-            `L ${lx.toFixed(1)} ${shoulderY.toFixed(1)}`
-        return { key: l.key, sym: l.sym, text: l.text, ax, ay, lx, ly, d, tone: l.tone }
+            kind === 'h'
+                ? `M ${ax.toFixed(1)} ${ay.toFixed(1)} L ${lx.toFixed(1)} ${ay.toFixed(1)}`
+                : `M ${ax.toFixed(1)} ${ay.toFixed(1)} L ${kneeX.toFixed(1)} ${shoulderY.toFixed(1)} L ${lx.toFixed(1)} ${shoulderY.toFixed(1)}`
+        return {
+            key: l.key,
+            sym: l.sym,
+            text: labelText(l),
+            ax,
+            ay,
+            lx,
+            ly,
+            d,
+            tone: l.tone,
+        }
     })
 }
 
@@ -839,8 +949,9 @@ onBeforeUnmount(() => {
         <div
             v-for="l in placed"
             :key="l.key + '-box'"
-            :class="['tag', l.tone]"
+            :class="['tag', l.tone, { on: selected === l.key }]"
             :style="{ left: l.lx + 'px', top: l.ly + 'px' }"
+            @click.stop="pickLabel(l.key)"
         >
             <i v-if="l.sym">{{ l.sym }}</i>
             <span>{{ l.text }}</span>
@@ -910,7 +1021,8 @@ onBeforeUnmount(() => {
     color: var(--text);
     white-space: nowrap;
     transform: translate(-50%, -50%);
-    pointer-events: none;
+    pointer-events: auto;
+    cursor: pointer;
     backdrop-filter: blur(4px);
 }
 
