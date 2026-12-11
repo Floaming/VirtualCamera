@@ -404,7 +404,7 @@ function buildCamera() {
 
 // ── 光路：物面 → 镜头 → 传感器（距离压缩显示，角度保持真实）──────
 let raysGroup: THREE.Group | null = null
-const showRays = ref(false)
+const showRays = ref(true)
 
 /** 显示用物距：把真实 u 压到 60–180mm，否则物面会跑到画布外 */
 const uDisp = computed(() => 60 + 180 * (1 - Math.exp(-props.distance / 800)))
@@ -637,7 +637,14 @@ function toggleShell() {
 // ── 拆解：镜头前移、传感器后移，露出内部 ──────────────────────
 function toggleExplode() {
     exploded.value = !exploded.value
-    if (exploded.value) selected.value = null
+    if (exploded.value) {
+        selected.value = null
+        // 拆解时关掉光路：零件已散开，光锥会横穿零件，反而看不清
+        if (showRays.value) {
+            showRays.value = false
+            if (raysGroup) raysGroup.visible = false
+        }
+    }
     emit('toggle', transparentShell.value, exploded.value)
     draw()
 }

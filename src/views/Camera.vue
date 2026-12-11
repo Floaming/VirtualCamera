@@ -78,7 +78,14 @@ const spec = camera.spec
 const viewer = ref<InstanceType<typeof CameraModel> | null>(null)
 const xray = ref(false)
 const exploded = ref(false)
-const rays = ref(false)
+
+/* 拆解时模型内部会关掉光路，这里同步一下按钮状态 */
+function explode() {
+    viewer.value?.toggleExplode()
+    if (exploded.value) rays.value = false
+}
+
+const rays = ref(true)
 const distance = toRef(camera, 'distance')
 
 // 任何一项填成空或 0，公式就会产出 NaN——先挡在门外，界面显示「—」
@@ -184,7 +191,7 @@ function applyPreset(i: number) {
                     <h4>视场与成像</h4>
                     <div class="modes">
                         <button :class="{ on: xray }" @click="viewer?.toggleShell()">透视</button>
-                        <button :class="{ on: exploded }" @click="viewer?.toggleExplode()">拆解</button>
+                        <button :class="{ on: exploded }" @click="explode()">拆解</button>
                         <button :class="{ on: rays }" @click="(rays = !rays), viewer?.toggleRays()">光路</button>
                     </div>
                 </div>
@@ -193,8 +200,7 @@ function applyPreset(i: number) {
                     :focal="spec.focalLength"
                     :aperture="spec.fNumber"
                     :distance="distance"
-                    @toggle="(x, e) => ((xray = x), (exploded = e))"
-                />
+                    @toggle="(x, e) => ((xray = x), (exploded = e))"                />
 
                 <div class="legend">
                     <span><i>视场宽</i> <b>{{ num(pick(scale ?? undefined, spec.hPixels), 1) }}</b> mm</span>
@@ -459,6 +465,7 @@ h3:not(:first-child) {
 
 /* 3D 卡片：铺满右栏并占据首屏，结果卡推到滚动区 */
 .diagramCard {
+    position: relative;
     flex: none;
     min-height: calc(100vh - 180px);
     display: flex;
