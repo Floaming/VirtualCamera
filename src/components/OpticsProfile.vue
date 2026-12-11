@@ -54,26 +54,35 @@ const cone = computed(() => {
 
             <!-- 相机轮廓 -->
             <g class="body">
-                <rect x="552" y="270" width="108" height="220" rx="14" />
-                <line x1="576" y1="276" x2="576" y2="484" />
-                <line x1="600" y1="278" x2="600" y2="482" />
+                <!-- 镜筒：前环 + 两道对焦环 -->
+                <rect x="548" y="300" width="120" height="172" rx="10" />
+                <line x1="562" y1="300" x2="562" y2="472" />
+                <line x1="596" y1="300" x2="596" y2="472" />
+                <line x1="628" y1="300" x2="628" y2="472" />
+                <!-- 卡口环 -->
+                <rect x="668" y="316" width="14" height="140" rx="3" />
+                <!-- 机身：顶盖台阶 + 五棱镜 + 后背 + 底部 -->
                 <path
-                    d="M 660 250 L 714 250 L 748 198 L 806 198 L 806 250 L 972 250
-                       L 972 418 L 936 418 L 936 490 L 686 490 L 660 506 Z"
+                    d="M 668 264 L 726 264 L 748 210 L 814 210 L 814 264 L 934 264
+                       L 934 292 L 962 292 L 962 470 L 934 470 L 934 504
+                       L 708 504 L 708 522 L 668 522 Z"
                 />
+                <!-- 五棱镜窗 + 快门钮 -->
+                <rect x="742" y="222" width="64" height="26" rx="3" />
+
             </g>
 
             <!-- 光锥 -->
             <path class="beam" :d="cone" />
 
             <!-- 镜头 -->
-            <path class="lens" :d="`M ${X_LENS - 8} ${AXIS - 110} Q ${X_LENS + 30} ${AXIS} ${X_LENS - 8} ${AXIS + 110} Q ${X_LENS - 46} ${AXIS} ${X_LENS - 8} ${AXIS - 110} Z`" />
+            <path class="lens" :d="`M ${X_LENS - 8} ${AXIS - 78} Q ${X_LENS + 30} ${AXIS} ${X_LENS - 8} ${AXIS + 78} Q ${X_LENS - 46} ${AXIS} ${X_LENS - 8} ${AXIS - 78} Z`" />
 
             <!-- 光阑 -->
             <g class="stop">
                 <rect :x="X_AP - 13" :y="AXIS - apR - 9" width="26" height="9" rx="2" />
                 <rect :x="X_AP - 13" :y="AXIS + apR" width="26" height="9" rx="2" />
-                <text :x="X_AP + 24" :y="AXIS - apR - 12">光阑</text>
+                <text :x="X_AP + 24" :y="AXIS - apR - 12">光圈</text>
             </g>
 
             <!-- 传感器 -->
@@ -82,41 +91,42 @@ const cone = computed(() => {
             <!-- 物点 -->
             <circle class="pt" :cx="X_OBJ" :cy="AXIS" r="7" />
 
-            <!-- 景深总括号 -->
+            <!-- 景深总括号：箭头尖端落在尺寸界线上，箭身朝内（长 9，半宽 2.2 ≈ 27°） -->
             <g class="dof">
-                <line :x1="xFar" :y1="150" :x2="xFar" :y2="118" />
-                <line :x1="xNear" :y1="150" :x2="xNear" :y2="118" />
+                <line :x1="xFar" :y1="140" :x2="xFar" :y2="112" />
+                <line :x1="xNear" :y1="140" :x2="xNear" :y2="112" />
                 <line :x1="xFar" :y1="124" :x2="xNear" :y2="124" />
-                <path :d="`M ${xFar + 24} 124 L ${xFar + 9} 116 L ${xFar + 9} 132 Z`" class="head" />
-                <path :d="`M ${xNear - 24} 124 L ${xNear - 9} 116 L ${xNear - 9} 132 Z`" class="head" />
-                <text :x="(xFar + xNear) / 2" y="106" text-anchor="middle" class="big">景深</text>
-                <line class="dash" :x1="xFar" :y1="150" :x2="xFar" :y2="AXIS + 62" />
-                <line class="dash" :x1="xNear" :y1="150" :x2="xNear" :y2="AXIS + 62" />
+                <path :d="`M ${xFar} 124 L ${xFar + 9} 121.8 L ${xFar + 9} 126.2 Z`" class="head" />
+                <path :d="`M ${xNear} 124 L ${xNear - 9} 121.8 L ${xNear - 9} 126.2 Z`" class="head" />
+                <text :x="(xFar + xNear) / 2" y="104" text-anchor="middle" class="big">景深</text>
+                <line class="dash" :x1="xFar" :y1="140" :x2="xFar" :y2="486" />
+                <line class="dash" :x1="X_OBJ" :y1="140" :x2="X_OBJ" :y2="486" />
+                <line class="dash" :x1="xNear" :y1="140" :x2="xNear" :y2="486" />
             </g>
 
-            <!-- 后景深 / 前景深 分项 -->
+            <!-- 后景深 / 前景深：链式尺寸，每段两端箭头尖端都落在界线上 -->
             <g class="dof">
-                <line :x1="xFar" :y1="452" :x2="X_OBJ" :y2="452" />
-                <path :d="`M ${xFar + 16} 452 L ${xFar + 2} 446 L ${xFar + 2} 458 Z`" class="head" />
-                <line :x1="xFar" :y1="442" :x2="xFar" :y2="466" />
-                <text :x="(xFar + X_OBJ) / 2" y="522" text-anchor="middle">后景深 ΔL2</text>
+                <line :x1="xFar" :y1="470" :x2="X_OBJ" :y2="470" />
+                <path :d="`M ${xFar} 470 L ${xFar + 9} 467.8 L ${xFar + 9} 472.2 Z`" class="head" />
+                <path :d="`M ${X_OBJ} 470 L ${X_OBJ - 9} 467.8 L ${X_OBJ - 9} 472.2 Z`" class="head" />
+                <text :x="(xFar + X_OBJ) / 2" y="462" text-anchor="middle">后景深 ΔL2</text>
 
-                <line :x1="X_OBJ" :y1="492" :x2="xNear" :y2="492" />
-                <path :d="`M ${xNear - 16} 492 L ${xNear - 2} 486 L ${xNear - 2} 498 Z`" class="head" />
-                <line :x1="xNear" :y1="482" :x2="xNear" :y2="506" />
-                <text :x="(X_OBJ + xNear) / 2" y="570" text-anchor="middle">前景深 ΔL1</text>
+                <line :x1="X_OBJ" :y1="470" :x2="xNear" :y2="470" />
+                <path :d="`M ${X_OBJ} 470 L ${X_OBJ + 9} 467.8 L ${X_OBJ + 9} 472.2 Z`" class="head" />
+                <path :d="`M ${xNear} 470 L ${xNear - 9} 467.8 L ${xNear - 9} 472.2 Z`" class="head" />
+                <text :x="(X_OBJ + xNear) / 2" y="462" text-anchor="middle">前景深 ΔL1</text>
             </g>
 
-            <!-- 焦深 -->
+            <!-- 焦深：同为尖端落在界线上的双向箭头 -->
             <g class="dof">
-                <line :x1="X_SENS - 14" :y1="150" :x2="X_SENS - 14" :y2="118" />
-                <line :x1="X_SENS + 14" :y1="150" :x2="X_SENS + 14" :y2="118" />
+                <line :x1="X_SENS - 14" :y1="140" :x2="X_SENS - 14" :y2="112" />
+                <line :x1="X_SENS + 14" :y1="140" :x2="X_SENS + 14" :y2="112" />
                 <line :x1="X_SENS - 14" :y1="124" :x2="X_SENS + 14" :y2="124" />
-                <path :d="`M ${X_SENS - 32} 124 L ${X_SENS - 20} 116 L ${X_SENS - 20} 132 Z`" class="head" />
-                <path :d="`M ${X_SENS + 32} 124 L ${X_SENS + 20} 116 L ${X_SENS + 20} 132 Z`" class="head" />
-                <text :x="X_SENS" y="106" text-anchor="middle" class="big">焦深</text>
-                <line class="dash" :x1="X_SENS - 14" :y1="150" :x2="X_SENS - 14" :y2="AXIS + 40" />
-                <line class="dash" :x1="X_SENS + 14" :y1="150" :x2="X_SENS + 14" :y2="AXIS + 40" />
+                <path :d="`M ${X_SENS - 14} 124 L ${X_SENS - 5} 121.8 L ${X_SENS - 5} 126.2 Z`" class="head" />
+                <path :d="`M ${X_SENS + 14} 124 L ${X_SENS + 5} 121.8 L ${X_SENS + 5} 126.2 Z`" class="head" />
+                <text :x="X_SENS" y="104" text-anchor="middle" class="big">焦深</text>
+                <line class="dash" :x1="X_SENS - 14" :y1="140" :x2="X_SENS - 14" :y2="AXIS + 40" />
+                <line class="dash" :x1="X_SENS + 14" :y1="140" :x2="X_SENS + 14" :y2="AXIS + 40" />
                 <text :x="X_SENS - 24" :y="AXIS + 86" text-anchor="end">前焦深</text>
                 <text :x="X_SENS + 24" :y="AXIS + 86">后焦深</text>
             </g>
@@ -148,17 +158,17 @@ const cone = computed(() => {
 
 <style scoped>
 .wrap {
-    flex: 1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 4px 10px;
-    min-height: 520px;
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
 }
 .optics {
+    position: absolute;
+    inset: 0;
     width: 100%;
-    max-width: 1000px;
-    height: auto;
+    height: 100%;
+    display: block;
 }
 .axis {
     stroke: var(--border-strong);
