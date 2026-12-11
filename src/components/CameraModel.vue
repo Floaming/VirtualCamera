@@ -31,8 +31,14 @@ const VIEW_H = 196 // 正交相机竖向视野（毫米）
 
 // 与左侧参数面板联动：焦距（18–45mm）、光圈（f/4.5–6.3）、工作距离（mm）
 const props = withDefaults(
-    defineProps<{ focal?: number; aperture?: number; distance?: number }>(),
-    { focal: 18, aperture: 4.5, distance: 1000 },
+    defineProps<{
+        focal?: number
+        aperture?: number
+        distance?: number
+        near?: number
+        far?: number
+    }>(),
+    { focal: 18, aperture: 4.5, distance: 1000, near: 0, far: 0 },
 )
 
 const canvas = ref<HTMLCanvasElement | null>(null)
@@ -43,18 +49,37 @@ type Label = {
     text: string
     p: THREE.Vector3
     slot: [number, number]
+    /** 工程图式的引出线方向：右侧 / 左侧，决定 45° 折向 */
+    side?: 'right' | 'left'
+    /** 暖色用于景深一类"区间"标注，和光路的蓝区分开 */
+    tone?: 'amber'
 }
 
 // 标注锚点用真实毫米坐标；slot 是标签在画布上的落点（0..1）
+// 引出线统一：从锚点沿 45° 斜出，再折成水平"肩线"，文字压在肩线下方
 const LABELS: Label[] = [
-    // 引线排布：镜头贴左缘，其余三个靠右缘、按高度等距分布，避免互相压线
-    { key: 'body', sym: '', text: '机身', p: new THREE.Vector3(BODY_T * 0.55, BODY_H / 2, 0), slot: [0.87, 0.2] },
-    { key: 'lens', sym: '', text: '镜头', p: new THREE.Vector3(-LENS_L * 0.55, LENS_R, 0), slot: [0.1, 0.34] },
-    { key: 'sensor', sym: 'w×h', text: '传感器', p: new THREE.Vector3(SENS_X, SENS_H / 2, 0), slot: [0.87, 0.5] },
-    { key: 'grip', sym: '', text: '握柄', p: new THREE.Vector3(BODY_T * 0.5, 0, BODY_W / 2), slot: [0.87, 0.8] },
+    { key: 'body', sym: '', text: '机身', p: new THREE.Vector3(BODY_T * 0.55, BODY_H / 2, 0), slot: [0.79, 0.15], side: 'right' },
+    { key: 'lens', sym: '', text: '镜头', p: new THREE.Vector3(-LENS_L * 0.55, LENS_R, 0), slot: [0.6, 0.29], side: 'right' },
+    { key: 'sensor', sym: 'w×h', text: '传感器', p: new THREE.Vector3(SENS_X, SENS_H / 2, 0), slot: [0.8, 0.52], side: 'right' },
+    { key: 'grip', sym: '', text: '握柄', p: new THREE.Vector3(BODY_T * 0.5, 0, BODY_W / 2), slot: [0.79, 0.79], side: 'right' },
+    { key: 'theta', sym: 'θ/2', text: '', p: new THREE.Vector3(-LENS_L - 62, -16, 0), slot: [0.5, 0.78], side: 'right' },
+    { key: 'dof', sym: '', text: '景深', p: new THREE.Vector3(-178, -46, 0), slot: [0.2, 0.86], side: 'left', tone: 'amber' },
+    { key: 'fov', sym: '', text: '视场', p: new THREE.Vector3(-188, 44, -30), slot: [0.33, 0.24], side: 'right' },
 ]
 
-const placed = ref<Array<{ key: string; sym: string; text: string; ax: number; ay: number; lx: number; ly: number; d: string }>>([])
+const placed = ref<
+    Array<{
+        key: string
+        sym: string
+        text: string
+        ax: number
+        ay: number
+        lx: number
+        ly: number
+        d: string
+        tone?: 'amber'
+    }>
+>([])
 const size = ref({ w: 800, h: 320 })
 
 let renderer: THREE.WebGLRenderer | null = null
@@ -456,6 +481,62 @@ function buildRays() {
         raysGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), matLine))
     }
 
+    // θ/2 半角弧：从光轴量到出射边缘光线，标在镜头后侧
+    {
+        const half = Math.atan(SENS_W / 2 / SENS_X) // 水平半视场角
+        const R = 70
+        const pts: THREE.Vector3[] = []
+        for (let i = 0; i <= 16; i++) {
+            const a = (half * i) / 16
+            pts.push(new THREE.Vector3(BEND_X - R * Math.cos(a), 0, R * Math.sin(a)))
+        }
+        raysGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), matLine))
+    }
+
+    // 景深体：近点/远点两片半透明面，夹出"只有这段清晰"的区间
+    // 方向压缩后 940–1068mm 只差几个毫米，画面上放大 3 倍才看得见（示意，非等比）
+    if (props.near > 0 && props.far > props.near) {
+        const dx = (u: number) => 60 + 180 * (1 - Math.exp(-u / 800))
+        const mid = (dx(props.near) + dx(props.far)) / 2
+        const plane = (u: number) => {
+            const x = -(mid + (dx(u) - mid) * 3)
+            const s = Math.abs(x) / SENS_X
+            const w = (SENS_W * s) / 2
+            const h = (SENS_H * s) / 2
+            return { x, w, h }
+        }
+        const n = plane(props.near)
+        const f = plane(props.far)
+        const matBand = new THREE.MeshBasicMaterial({
+            color: 0xd98a00,
+            transparent: true,
+            opacity: 0.08,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+        })
+        for (const p of [n, f]) {
+            const g = new THREE.PlaneGeometry(p.w * 2, p.h * 2)
+            const m = new THREE.Mesh(g, matBand)
+            m.position.set(p.x, 0, 0)
+            m.rotation.y = Math.PI / 2
+            raysGroup.add(m)
+        }
+        // 只画四条棱，不画整圈矩形，否则会和物面矩形叠成一个"箱子"
+        const matAmber = new THREE.LineBasicMaterial({ color: 0xd98a00, transparent: true, opacity: 0.55 })
+        for (const [sy, sz] of [
+            [1, 1],
+            [1, -1],
+            [-1, 1],
+            [-1, -1],
+        ]) {
+            const pts = [
+                new THREE.Vector3(n.x, sy * n.h, sz * n.w),
+                new THREE.Vector3(f.x, sy * f.h, sz * f.w),
+            ]
+            raysGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), matAmber))
+        }
+    }
+
     // 两个锥体的半透明面：物方锥（物面 → 前镜片）与像方锥（前镜片 → 像面）
     const objPts = corners.map(([oy, oz]) => new THREE.Vector3(-d, oy, oz))
     const ring = corners.map(([oy, oz]) => {
@@ -552,6 +633,7 @@ function updateLens(f: number) {
 watch(() => props.focal, (v) => updateLens(v))
 watch(() => props.aperture, (v) => updateAperture(v))
 watch(() => props.distance, () => buildRays())
+watch(() => [props.near, props.far], () => buildRays())
 
 // ── 渲染循环 ───────────────────────────────────────────────────
 function resize() {
@@ -602,15 +684,30 @@ function placeLabels() {
     }
 
     const list = selected.value ? LABELS.filter((l) => l.key === selected.value) : LABELS
+    // θ/2 与景深只属于光路，光路关掉就一起收起
+    const shown = showRays.value
+        ? list
+        : list.filter((l) => l.key !== 'theta' && l.key !== 'dof')
 
-    placed.value = list.map((l) => {
+    placed.value = shown.map((l) => {
         v.copy(l.p).project(camera!)
         const ax = (v.x * 0.5 + 0.5) * w
         const ay = (-v.y * 0.5 + 0.5) * h
         const lx = Math.min(Math.max(l.slot[0] * w, 46), w - 46)
         const ly = Math.min(Math.max(l.slot[1] * h, 16), h - 16)
-        const d = `M ${ax.toFixed(1)} ${ay.toFixed(1)} L ${lx.toFixed(1)} ${ly.toFixed(1)}`
-        return { key: l.key, sym: l.sym, text: l.text, ax, ay, lx, ly, d }
+        // 工程图引出线：锚点 → 45° 斜线 → 水平肩线，文字压在肩线下方
+        const dir = lx >= ax ? 1 : -1
+        const shoulderY = ly - 9
+        const rise = shoulderY - ay
+        const run = Math.min(Math.abs(rise), Math.abs(lx - ax) - 10)
+        const step = Math.max(run, 10)
+        const kneeX = ax + dir * step
+        const kneeY = ay + Math.sign(rise) * step
+        const d =
+            `M ${ax.toFixed(1)} ${ay.toFixed(1)} ` +
+            `L ${kneeX.toFixed(1)} ${kneeY.toFixed(1)} ` +
+            `L ${lx.toFixed(1)} ${shoulderY.toFixed(1)}`
+        return { key: l.key, sym: l.sym, text: l.text, ax, ay, lx, ly, d, tone: l.tone }
     })
 }
 
@@ -728,15 +825,15 @@ onBeforeUnmount(() => {
 
         <svg class="overlay" :viewBox="`0 0 ${size.w} ${size.h}`" preserveAspectRatio="none">
             <g v-for="l in placed" :key="l.key">
-                <path class="leader" :d="l.d" />
-                <circle class="dot" :cx="l.ax" :cy="l.ay" r="2.4" />
+                <path class="leader" :class="l.tone" :d="l.d" />
+                <circle class="dot" :class="l.tone" :cx="l.ax" :cy="l.ay" r="2.4" />
             </g>
         </svg>
 
         <div
             v-for="l in placed"
             :key="l.key + '-box'"
-            class="tag"
+            :class="['tag', l.tone]"
             :style="{ left: l.lx + 'px', top: l.ly + 'px' }"
         >
             <i v-if="l.sym">{{ l.sym }}</i>
@@ -779,8 +876,16 @@ onBeforeUnmount(() => {
     stroke-width: 1;
 }
 
+.leader.amber {
+    stroke: #e0a24a;
+}
+
 .dot {
     fill: #b0b0b8;
+}
+
+.dot.amber {
+    fill: #d98a00;
 }
 
 .tag {
@@ -799,6 +904,12 @@ onBeforeUnmount(() => {
     transform: translate(-50%, -50%);
     pointer-events: none;
     backdrop-filter: blur(4px);
+}
+
+.tag.amber {
+    border-color: #f0c98e;
+    background: rgba(255, 248, 236, 0.94);
+    color: #a5640a;
 }
 
 .tag i {

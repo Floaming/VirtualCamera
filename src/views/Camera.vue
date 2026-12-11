@@ -200,7 +200,10 @@ function applyPreset(i: number) {
                     :focal="spec.focalLength"
                     :aperture="spec.fNumber"
                     :distance="distance"
-                    @toggle="(x, e) => ((xray = x), (exploded = e))"                />
+                    :near="m?.near ?? 0"
+                    :far="m?.far ?? 0"
+                    @toggle="(x, e) => ((xray = x), (exploded = e))"
+                />
 
                 <div class="legend">
                     <span><i>视场宽</i> <b>{{ num(pick(scale ?? undefined, spec.hPixels), 1) }}</b> mm</span>
