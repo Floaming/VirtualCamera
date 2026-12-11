@@ -6,6 +6,7 @@ import Icon from '../components/Icon.vue'
 import NumField from '../components/NumField.vue'
 import Formula from '../components/Formula.vue'
 import CameraModel from '../components/CameraModel.vue'
+import OpticsProfile from '../components/OpticsProfile.vue'
 
 const SENSOR_FIELDS = [
     { key: 'sensorWidth', label: '传感器宽', sym: 'w', unit: 'mm', step: 0.1 },
@@ -76,6 +77,7 @@ const spec = camera.spec
 
 // 3D 视图的两个模式开关（状态由子组件回传，用于按钮高亮）
 const viewer = ref<InstanceType<typeof CameraModel> | null>(null)
+const profile = ref(false) // true = 2D 剖面
 const xray = ref(false)
 const exploded = ref(false)
 
@@ -189,13 +191,28 @@ function applyPreset(i: number) {
             <section class="card diagramCard">
                 <div class="cardHead">
                     <h4>视场与成像</h4>
-                    <div class="modes">
-                        <button :class="{ on: xray }" @click="viewer?.toggleShell()">透视</button>
-                        <button :class="{ on: exploded }" @click="explode()">拆解</button>
-                        <button :class="{ on: rays }" @click="(rays = !rays), viewer?.toggleRays()">光路</button>
+                    <div class="headTools">
+                        <div v-if="!profile" class="modes">
+                            <button :class="{ on: xray }" @click="viewer?.toggleShell()">透视</button>
+                            <button :class="{ on: exploded }" @click="explode()">拆解</button>
+                            <button :class="{ on: rays }" @click="(rays = !rays), viewer?.toggleRays()">光路</button>
+                        </div>
+                        <div class="segmented">
+                            <button :class="{ on: !profile }" @click="profile = false">立体</button>
+                            <button :class="{ on: profile }" @click="profile = true">剖面</button>
+                        </div>
                     </div>
                 </div>
+                <OpticsProfile
+                    v-if="profile"
+                    :distance="distance"
+                    :near="m?.near ?? 0"
+                    :far="m?.far ?? 0"
+                    :focal="spec.focalLength"
+                    :aperture="spec.fNumber"
+                />
                 <CameraModel
+                    v-else
                     ref="viewer"
                     :focal="spec.focalLength"
                     :aperture="spec.fNumber"
@@ -475,36 +492,36 @@ h3:not(:first-child) {
     flex-direction: column;
 }
 
-/* 模式切换：分段胶囊，参照频域页的手绘模式切换 */
+/* 立体模式下的附加开关：各自的独立小按钮（不放进分段轨道） */
 .modes {
     display: inline-flex;
-    gap: 2px;
-    padding: 3px;
-    border-radius: 999px;
-    background: var(--bg);
+    gap: 4px;
 }
 
 .modes button {
-    height: 24px;
-    padding: 0 12px;
-    border: none;
+    height: 26px;
+    padding: 0 11px;
+    border: 1px solid transparent;
     border-radius: 999px;
-    background: transparent;
+    background: #f5f5f7;
     color: var(--dim);
     font-size: 12px;
     box-shadow: none;
+    transition: background var(--t) var(--ease), color var(--t) var(--ease),
+        border-color var(--t) var(--ease);
 }
 
 .modes button:hover:not(:disabled) {
     color: var(--text);
     box-shadow: none;
-    border-color: transparent;
+    border-color: var(--border);
 }
 
 .modes button.on {
-    background: #fff;
-    color: var(--text);
-    box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+    background: rgb(var(--accent-rgb) / 0.1);
+    border-color: rgb(var(--accent-rgb) / 0.3);
+    color: var(--accent);
+    box-shadow: none;
 }
 
 .diagramCard :deep(.model) {
@@ -586,6 +603,39 @@ h4 {
 }
 
 /* 示意图卡片：标题 + 右侧视图切换 */
+/* 视图切换：分段控件（灰底 + 白色滑块），放在卡片右上角 */
+.headTools {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.segmented {
+    display: flex;
+    padding: 2px;
+    border-radius: 999px;
+    background: #f0f0f2;
+}
+.segmented button {
+    height: 26px;
+    padding: 0 14px;
+    border: none;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--dim);
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background var(--t) var(--ease), color var(--t) var(--ease), box-shadow var(--t) var(--ease);
+}
+.segmented button:hover:not(.on) {
+    color: var(--text);
+}
+.segmented button.on {
+    background: #fff;
+    color: var(--text);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+}
 .cardHead {
     display: flex;
     align-items: center;
