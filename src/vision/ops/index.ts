@@ -1,12 +1,14 @@
 import type { OpDef } from '../types'
 import { gray } from './gray'
+import { gamma } from './gamma'
+import { equalize } from './equalize'
 import { blur } from './blur'
 import { threshold } from './threshold'
 import { canny } from './canny'
 import { dilate, erode } from './morph'
 import { contours } from './contours'
 
-export const OPS: OpDef[] = [gray, blur, threshold, canny, erode, dilate, contours]
+export const OPS: OpDef[] = [gray, gamma, equalize, blur, threshold, canny, erode, dilate, contours]
 
 export const OPS_BY_ID = new Map(OPS.map(o => [o.id, o]))
 
