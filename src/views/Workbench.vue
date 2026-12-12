@@ -919,16 +919,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     box-shadow: none;
 }
 
-/* 图标比文字淡一档，hover 时提回来 */
+/* 图标比文字浅一档：纯黑 (#1d1d1f) 太重，--dim (#6e6e73) 又偏淡 */
 .opGrid button > svg {
-    color: var(--dim);          /* #6e6e73 */
+    color: #5a5a60;
     transition: color var(--t) var(--ease);
 }
 
 .opGrid button:hover > svg {
     color: var(--text);
 }
-
 .opGrid button:hover:not(:disabled) {
     background: #e6e6e9;
     border-color: transparent;
