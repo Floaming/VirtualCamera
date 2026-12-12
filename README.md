@@ -14,9 +14,15 @@
 
 ## 界面
 
-| 图片工作台 | 相机参数 |
-|---|---|
-| ![图片工作台](docs/screenshots/workbench.png) | ![相机参数](docs/screenshots/camera.png) |
+### 图片工作台
+
+![图片工作台](docs/screenshots/workbench.png)
+
+### 相机参数
+
+![相机参数](docs/screenshots/camera.png)
+
+### 频域处理
 
 ![频域处理](docs/screenshots/frequency.png)
 
