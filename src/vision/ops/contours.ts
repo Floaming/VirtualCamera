@@ -28,6 +28,7 @@ function assertBinary(cv: any, m: any) {
 export const contours: OpDef = {
     id: 'contours',
     label: '轮廓检测',
+    icon: 'contour',
     fields: [
         { key: 'minArea', label: '最小面积', type: 'number', def: 500, min: 0, max: 100000 },
         {

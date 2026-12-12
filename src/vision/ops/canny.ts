@@ -4,6 +4,7 @@ import { ensureGray } from './ensure'
 export const canny: OpDef = {
     id: 'canny',
     label: '边缘检测',
+    icon: 'edge',
     fields: [
         { key: 'low', label: '低阈值', type: 'number', def: 50, min: 0, max: 255, slider: true },
         { key: 'high', label: '高阈值', type: 'number', def: 200, min: 0, max: 255, slider: true },

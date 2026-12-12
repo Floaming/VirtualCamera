@@ -446,7 +446,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
                 <h3 class="fixedHead"><Icon name="plus" :size="13" />添加算子</h3>
                 <div class="opGrid">
                     <button v-for="o in OPS" :key="o.id" :title="o.label" @click="addOp(o.id)">
-                        <OpIcon :name="o.icon ?? 'gray'" :size="20" />
+                        <OpIcon :name="o.icon ?? 'gray'" :size="22" />
                         <span>{{ o.label }}</span>
                     </button>
                 </div>
@@ -895,15 +895,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
 .opGrid {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 5px;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
     flex: none;
 }
 
 .opGrid button {
     width: 100%;
-    height: auto;
-    aspect-ratio: 1;
+    height: 84px;
     align-self: start;
     border-radius: 10px;
     display: flex;

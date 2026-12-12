@@ -8,6 +8,7 @@ import type { OpDef } from '../types'
 export const gamma: OpDef = {
     id: 'gamma',
     label: '伽马校正',
+    icon: 'gamma',
     fields: [
         {
             key: 'g',

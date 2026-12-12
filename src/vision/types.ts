@@ -16,6 +16,8 @@ export interface OpField {
 export interface OpDef {
     id: string
     label: string
+    /** 图标名（对应 components/OpIcon.vue 里的 key），缺省时不画图标 */
+    icon?: string
     fields: OpField[]
     apply: (cv: CV, src: any, p: Record<string, any>, ctx: Ctx) => any
 }

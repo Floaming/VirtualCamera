@@ -3,6 +3,7 @@ import type { OpDef } from '../types'
 export const gray: OpDef = {
     id: 'gray',
     label: '灰度',
+    icon: 'gray',
     fields: [],
     apply(cv, src) {
         if (src.channels() === 1) return src.clone()

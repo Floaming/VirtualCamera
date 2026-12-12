@@ -4,6 +4,7 @@ import { ensureGray } from './ensure'
 export const threshold: OpDef = {
     id: 'threshold',
     label: '二值化',
+    icon: 'threshold',
     fields: [
         { key: 'auto', label: '自动阈值(Otsu)', type: 'bool', def: true },
         { key: 'thres', label: '阈值', type: 'number', def: 125, min: 0, max: 255, slider: true },

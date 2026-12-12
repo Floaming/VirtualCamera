@@ -7,6 +7,7 @@ import type { OpDef } from '../types'
 export const equalize: OpDef = {
     id: 'equalize',
     label: '直方图均衡',
+    icon: 'equalize',
     fields: [],
     apply(cv, src) {
         if (src.channels() !== 1) {

@@ -14,10 +14,11 @@ const SHAPE_CONST: Record<string, string> = {
 }
 
 // 腐蚀与膨胀只差一个 cv 函数名，其余参数、校验、释放完全一样
-function make(id: 'erode' | 'dilate', label: string): OpDef {
+function make(id: 'erode' | 'dilate', label: string, icon: string): OpDef {
     return {
         id,
         label,
+        icon,
         fields: [
             { key: 'k', label: '核大小', type: 'number', def: 3, min: 1, max: 31, step: 2, slider: true },
             { key: 'shape', label: '核形状', type: 'select', def: 'rect', options: SHAPES },
@@ -47,5 +48,5 @@ function make(id: 'erode' | 'dilate', label: string): OpDef {
     }
 }
 
-export const erode = make('erode', '腐蚀')
-export const dilate = make('dilate', '膨胀')
+export const erode = make('erode', '腐蚀', 'erode')
+export const dilate = make('dilate', '膨胀', 'dilate')

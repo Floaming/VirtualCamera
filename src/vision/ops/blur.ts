@@ -3,6 +3,7 @@ import type { OpDef } from '../types'
 export const blur: OpDef = {
     id: 'blur',
     label: '高斯模糊',
+    icon: 'blur',
     fields: [{ key: 'k', label: '核大小', type: 'number', def: 5, min: 1, max: 31, step: 2, slider: true }],
     apply(cv, src, p) {
         const k = Number(p.k)
