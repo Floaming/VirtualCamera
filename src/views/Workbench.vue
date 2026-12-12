@@ -413,7 +413,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
                             <input type="file" accept="image/*" @change="onPick" />
                         </label>
                         <button @click="openUrl('img/pills.jpg')">药片</button>
-                        <button @click="openUrl('img/frostmoon.png')">霜月</button>
+                        <button @click="openUrl('img/frostmoon.webp')">霜月</button>
                     </div>
 
                     <div class="group">
