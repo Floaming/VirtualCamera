@@ -12,6 +12,7 @@ import { useHistory } from '../composables/useHistory'
 import { boxToMm, deviation, fromReference, minFeature, pixelDistance } from '../vision/measure'
 import type { ContourInfo } from '../vision/ops/contours'
 import { camera } from '../stores/camera'
+import { workbenchSession } from '../stores/workbench'
 import { mmPerPixel } from '../vision/camera'
 import { sanitizeSteps, serializeSteps } from '../vision/steps'
 
@@ -157,90 +158,53 @@ function drawMarks(ctx: CanvasRenderingContext2D) {
 
 let queued = false
 
-// ---- 会话持久化：算子链 + 比例尺 + 上一张图 ----
-const CHAIN_KEY = 'virtualcamera.chain.v1'
-const IMAGE_KEY = 'virtualcamera.image.v1'
-
-// 恢复过程中不要回写，否则空状态会把存档覆盖掉
+// ---- 会话状态：只放内存，切页保留、刷新即失 ----
+// 恢复过程中不要回写，否则空状态会把会话覆盖掉
 let storing = false
 
 function saveChain() {
     if (!storing) return
-    try {
-        localStorage.setItem(
-            CHAIN_KEY,
-            JSON.stringify({
-                steps: serializeSteps(steps.value),
-                scaleSrc: scaleSrc.value,
-                manualMm: manualMm.value,
-                calibMm: calibMm.value,
-            }),
-        )
-    } catch {
-        // 配额满 / 隐私模式：静默降级，不影响本次使用
-    }
+    workbenchSession.steps = serializeSteps(steps.value)
+    workbenchSession.scaleSrc = scaleSrc.value
+    workbenchSession.manualMm = manualMm.value
+    workbenchSession.calibMm = calibMm.value
 }
 
-// 原图单独存一个 key：体积大，只在换图时写一次
-// 优先 PNG（无损，测量不受影响）；太大才退 JPEG，仍然超限就放弃存图
+// 原图只存一份 dataURL 在内存里，换图时覆盖
 function saveImage() {
     if (!storing) return
-    const fits = (url: string) => url.length <= 3_500_000
     try {
-        let url = srcCanvas.toDataURL('image/png')
-        if (!fits(url)) {
-            url = srcCanvas.toDataURL('image/jpeg', 0.92)
-            if (!fits(url)) {
-                localStorage.removeItem(IMAGE_KEY)
-                return
-            }
-        }
-        localStorage.setItem(IMAGE_KEY, url)
+        workbenchSession.image = srcCanvas.toDataURL('image/png')
     } catch {
-        try {
-            localStorage.removeItem(IMAGE_KEY)
-        } catch {
-            /* 同上 */
-        }
+        workbenchSession.image = ''
     }
 }
 
 function restoreSession() {
     try {
-        const raw = localStorage.getItem(CHAIN_KEY)
-        if (raw) {
-            const p = JSON.parse(raw) as Record<string, unknown>
-            const saved = sanitizeSteps(p?.steps)
-            if (p?.scaleSrc === 'spec' || p?.scaleSrc === 'calib' || p?.scaleSrc === 'manual') {
-                scaleSrc.value = p.scaleSrc
-            }
-            if (typeof p?.manualMm === 'number' && Number.isFinite(p.manualMm) && p.manualMm > 0) {
-                manualMm.value = p.manualMm
-            }
-            if (typeof p?.calibMm === 'number' && Number.isFinite(p.calibMm) && p.calibMm > 0) {
-                calibMm.value = p.calibMm
-            }
-            if (saved.length) reset(saved)
+        const p = workbenchSession
+        const saved = sanitizeSteps(p.steps)
+        if (p.scaleSrc === 'spec' || p.scaleSrc === 'calib' || p.scaleSrc === 'manual') {
+            scaleSrc.value = p.scaleSrc
         }
-    } catch {
-        // 存档损坏就当没有
+        if (Number.isFinite(p.manualMm) && p.manualMm > 0) manualMm.value = p.manualMm
+        if (Number.isFinite(p.calibMm) && p.calibMm > 0) calibMm.value = p.calibMm
+        if (saved.length) reset(saved)
     } finally {
         storing = true
     }
 
-    try {
-        const img = localStorage.getItem(IMAGE_KEY)
-        if (img) {
-            const el = new Image()
-            el.onload = () => {
-                drawSource(el, true)
-                status.value = '已恢复上次会话'
-            }
-            el.onerror = () => localStorage.removeItem(IMAGE_KEY)
-            el.src = img
+    const img = workbenchSession.image
+    if (img) {
+        const el = new Image()
+        el.onload = () => {
+            drawSource(el, true)
+            status.value = '已恢复上次操作'
         }
-    } catch {
-        /* 读不出来就算了 */
+        el.onerror = () => {
+            workbenchSession.image = ''
+        }
+        el.src = img
     }
 }
 
