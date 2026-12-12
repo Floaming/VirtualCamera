@@ -29,17 +29,21 @@
 | M1 | 算子表 + 流水线 + 自检页 | ✅ `1250272` / `2e75f6c` |
 | M1.5 | 轮廓算子（数组型对象释放 + 数据通道） | ✅ `497f364` |
 | M2 | 图片工作台（载入 / 算子链 / 运行 / 日志） | ✅ `0d30e51` / `1727a6a` |
-| M3a | schema 驱动的参数面板 + 自动重跑 | 🟡 代码已交付，待落盘验收 |
-| M3b | 撤销/重做（历史栈）+ 配置持久化 | ⬜ |
-| M4 | 视频与摄像头（限帧 / 内存仪表） | ⬜ |
-| M5 | 标定与尺寸测量 | ⬜ |
-| M6 | 工程化（测试 / Worker / 构建 / 部署） | ⬜ |
+| M3a | schema 驱动的参数面板 + 自动重跑 | ✅ 已落盘验收 |
+| M3b | 撤销/重做（历史栈）+ 配置持久化 | 🟡 会话保住了（内存 store），撤销/重做未做 |
+| M4 | 视频与摄像头（限帧 / 内存仪表） | ⬜ 未开始 |
+| M5 | 标定与尺寸测量 | ✅ 相机页 + 工作台比例尺（见 §6-M5） |
+| — | 频域页（FFT / 滤波 / 陷波）※ 计划外新增 | ✅ `a4163da` 起 |
+| — | 相机页 3D 立体 + 2D 剖面 ※ 计划外新增 | ✅ 含 KaTeX 公式与符号表 |
+| M6 | 工程化（测试 / Worker / 构建 / 部署） | 🟡 `pnpm build` 已通过；测试仍为 0，Worker/部署未做 |
 
 ### 当前待办（下一步做什么）
 
-1. 把 `_probe/m3/` 下的四个文件落到项目里，跑 §6-M3a 的验收，提交 `feat(web): schema-driven op params with auto rerun`
-2. 决定"什么算一步历史"（见 §6-M3b），再写历史栈
-3. M3b 完成后进 M4
+1. 提交工作区里的清理改动（删 HelloWorld / icons.svg / 两个无用导出 / `@techstark/opencv-js`）
+2. **拆 Camera chunk**：`871.59 kB / gzip 234.55 kB`，three.js 应改成动态 import（剖面模式不需要它）
+3. **补 Vitest**：`measure` / `camera` / `contours` / `threshold` / `equalize` / FFT 往返，都是纯函数
+4. `public/img/frostmoon.png` 4.9MB → 转 WebP 或限宽 1200px
+5. 之后才是 M4 视频、频域竖条噪声、工作台导出 CSV
 
 ---
 
@@ -170,7 +174,7 @@ VirtualCamera/
 - 修掉的 bug（`1727a6a`）：`runPipeline` 抛错时 `src` Mat 泄漏
 - 未做：保存/下载图片（挪到 M6 一起做导出）
 
-### M3a 🟡 schema 驱动的参数面板
+### M3a ✅ schema 驱动的参数面板
 
 - 目标：删掉旧 `Algo.vue` 800 行手写表单
 - 产出：
@@ -189,7 +193,7 @@ VirtualCamera/
   - [ ] 清空 → 回到原图
 - 提交：`feat(web): schema-driven op params with auto rerun`
 
-### M3b ⬜ 撤销/重做 + 配置持久化
+### M3b 🟡 撤销/重做 + 配置持久化
 
 - 目标：Ctrl+Z / Ctrl+Shift+Z；关掉页面再打开，算子链与参数还在
 - 待先回答的设计题：**什么算子算"一步"**（每次参数变化都记一步？连续输入合并成一步？只在聚焦/失焦时记？）
@@ -207,7 +211,7 @@ VirtualCamera/
 - 加内存仪表：页面常显 `wasm 堆 MB` 与 `每帧耗时 ms`
 - 验收：连续跑 5 分钟，堆稳定、无卡顿；停流后摄像头指示灯灭
 
-### M5 ⬜ 标定与尺寸测量
+### M5 ✅ 标定与尺寸测量
 
 - 产出：`vision/measure.ts`、`views/Calibration.vue`
 - **必须修正旧项目的公式错误**：
@@ -223,13 +227,15 @@ VirtualCamera/
 - 硬币标定实测：美国 quarter 直径 24.26mm ↔ 122px → 0.1989 mm/px
 - 可继承的公式（旧 `camera.vue` 验算过是对的）：视场、景深（前景深 = F·r·(f+s)² / (f² + F·r·(f+s))，后景深分母取减）
 - 验收：用已知直径的硬币标定，误差 < 5%
+- **实际落地**：未单独做 `Calibration.vue`，功能并入两处 —— `views/Camera.vue`（参数页：每像素 mm/px + 传感器/光学/景深三张结果卡 + 3D 立体示意 + 2D 剖面 + 符号公式表）与 `views/Workbench.vue`（比例尺：计算 / 标定 / 两点标定 / 手动，四种来源同屏比较）
 
-### M6 ⬜ 工程化
+### M6 🟡 工程化
 
 - Vitest 单测（内核纯 TS，可直接测）
 - Web Worker + OffscreenCanvas（把 `vision/` 搬进去，`cv` 在新环境要重新初始化一份 wasm）
 - 导出图片/视频、`pnpm build` + 预览、README、部署（GitHub Pages / 静态托管）
 - 验收：`pnpm build` 产物能离线跑；单测全绿
+- **当前进度**：`pnpm build` 已通过（约 1s），但 Vitest 仍为 0 个测试；Worker 与部署未做
 
 ---
 
