@@ -1,5 +1,3 @@
-import { mmPerPixel as mmPerPx, type CameraSpec } from './camera'
-
 /**
  * 一像素代表多少毫米。source 记录这个数是"算"出来的还是"标"出来的：
  * 两者可信度不同（算 ±2%，标 ±0.5%），界面要能区分。
@@ -7,11 +5,6 @@ import { mmPerPixel as mmPerPx, type CameraSpec } from './camera'
 export interface Scale {
     mmPerPixel: number
     source: 'spec' | 'reference' | 'manual'
-}
-
-/** 由相机参数推算 */
-export function fromSpec(spec: CameraSpec, distance: number): Scale {
-    return { mmPerPixel: mmPerPx(spec, distance), source: 'spec' }
 }
 
 /**
@@ -26,10 +19,6 @@ export function fromReference(refMm: number, refPx: number): Scale {
 
 export function toMm(px: number, s: Scale): number {
     return px * s.mmPerPixel
-}
-
-export function toPx(mm: number, s: Scale): number {
-    return mm / s.mmPerPixel
 }
 
 /** 两点间的像素距离（标定时点两个端点） */

@@ -115,27 +115,6 @@ export function makeFilter(cv: CV, rows: number, cols: number, spec: FilterSpec)
     return mask
 }
 
-/**
- * 陷波专用掩膜：全通，只把标记点周围的小圆清零。
- * 和参数化滤波分开做，这样"只陷波、不低通"也能表达。
- */
-export function notchMask(
-    cv: CV,
-    rows: number,
-    cols: number,
-    notches: { x: number; y: number; r: number }[],
-): any {
-    const mask = new cv.Mat(rows, cols, cv.CV_32FC2)
-    const dst = mask.data32F
-    const total = rows * cols
-    for (let i = 0; i < total; i++) {
-        dst[i * 2] = 1
-        dst[i * 2 + 1] = 1
-    }
-    zeroNotches(dst, rows, cols, notches)
-    return mask
-}
-
 /** 在已建好的掩膜上挖掉陷波圆。坐标是中心化的，要搬回未移位布局 */
 function zeroNotches(
     dst: Float32Array,
