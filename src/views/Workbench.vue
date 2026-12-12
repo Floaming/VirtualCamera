@@ -6,6 +6,7 @@ import { OPS, OPS_BY_ID, defaultParams } from '../vision/ops'
 import type { Step } from '../vision/types'
 import CanvasViewer from '../components/CanvasViewer.vue'
 import Icon from '../components/Icon.vue'
+import OpIcon from '../components/OpIcon.vue'
 import OpForm from '../components/OpForm.vue'
 import NumField from '../components/NumField.vue'
 import { useHistory } from '../composables/useHistory'
@@ -412,7 +413,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
                             <input type="file" accept="image/*" @change="onPick" />
                         </label>
                         <button @click="openUrl('/img/pills.jpg')">药片</button>
-                        <button @click="openUrl('/img/zidane.jpg')">人像</button>
+                        <button @click="openUrl('/img/frostmoon.png')">霜月</button>
                     </div>
 
                     <div class="group">
@@ -444,7 +445,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
             <aside class="panel">
                 <h3 class="fixedHead"><Icon name="plus" :size="13" />添加算子</h3>
                 <div class="opGrid">
-                    <button v-for="o in OPS" :key="o.id" @click="addOp(o.id)">{{ o.label }}</button>
+                    <button v-for="o in OPS" :key="o.id" :title="o.label" @click="addOp(o.id)">
+                        <OpIcon :name="o.icon ?? 'gray'" :size="18" />
+                        <span>{{ o.label }}</span>
+                    </button>
                 </div>
 
                 <div class="panelScroll">
@@ -897,9 +901,17 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 }
 
 .opGrid button {
+    height: 76px;
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 0 4px;
+    font-size: 11px;
+    line-height: 1.25;
     text-align: center;
-    padding: 0 8px;
-    font-size: 12px;
     background: #f0f0f2;
     border-color: transparent;
     box-shadow: none;
