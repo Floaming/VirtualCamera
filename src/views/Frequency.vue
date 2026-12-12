@@ -489,8 +489,8 @@ onBeforeUnmount(() => {
                         <Icon name="upload" :size="14" />
                         载入图片
                     </button>
-                    <button @click="openSample('/img/einstein.jpg')">爱因斯坦</button>
-                    <button @click="openSample('/img/striped.jpg')">条纹噪声</button>
+                    <button @click="openSample('img/einstein.jpg')">爱因斯坦</button>
+                    <button @click="openSample('img/striped.jpg')">条纹噪声</button>
                 </div>
                 <div class="group">
                     <button :disabled="!hasImage" @click="saveRecon">
