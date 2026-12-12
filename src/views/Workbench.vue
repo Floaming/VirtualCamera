@@ -902,7 +902,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
 .opGrid button {
     width: 100%;
-    height: 84px;
+    height: 60px;
     align-self: start;
     border-radius: 10px;
     display: flex;
@@ -917,6 +917,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     background: #f0f0f2;
     border-color: transparent;
     box-shadow: none;
+}
+
+/* 图标比文字淡一档，hover 时提回来 */
+.opGrid button > svg {
+    color: var(--dim);          /* #6e6e73 */
+    transition: color var(--t) var(--ease);
+}
+
+.opGrid button:hover > svg {
+    color: var(--text);
 }
 
 .opGrid button:hover:not(:disabled) {
