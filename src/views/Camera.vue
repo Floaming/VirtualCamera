@@ -27,12 +27,13 @@ const ALL_FIELDS = [...SENSOR_FIELDS, ...OPTICAL_FIELDS]
 // 符号表：和左栏标签上的小斜体一一对应
 const SYMBOLS = [
     { tex: String.raw`f`, what: '焦距', unit: 'mm' },
-    { tex: String.raw`N`, what: '光圈数（f/N）', unit: '—' },
+    { tex: String.raw`N`, what: '光圈数（F 值）', unit: '—' },
     { tex: String.raw`\delta`, what: '弥散圆直径', unit: 'mm' },
     { tex: String.raw`u`, what: '工作距离', unit: 'mm' },
     { tex: String.raw`v`, what: '像距', unit: 'mm' },
-    { tex: String.raw`\Delta x,\ \Delta y`, what: '像元尺寸', unit: 'mm/px' },
+    { tex: String.raw`\Delta x,\ \Delta y`, what: '像元尺寸', unit: 'µm' },
     { tex: String.raw`w \times h`, what: '传感器尺寸', unit: 'mm' },
+    { tex: String.raw`\theta`, what: '视场角（水平 / 垂直）', unit: '°' },
     { tex: String.raw`m`, what: '放大倍率', unit: '—' },
     { tex: String.raw`H`, what: '超焦距', unit: 'mm' },
 ]
