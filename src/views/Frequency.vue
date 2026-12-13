@@ -981,7 +981,8 @@ onBeforeUnmount(() => {
     }
 
     .toolbar .group {
-        width: 100%;
+        /* 各自占一行，但不拉满 —— 右侧留白 */
+        align-self: flex-start;
         justify-content: flex-start;
         flex-wrap: wrap;
         border-radius: 18px;
@@ -994,7 +995,8 @@ onBeforeUnmount(() => {
 
     /* 不再把两张图压成扁条：每块至少接近方图的高度 */
     .panes > * {
-        min-height: min(88vw, 440px);
+        /* 和工作台的画布差不多高：4:3 略扁一点 */
+        min-height: min(68vw, 320px);
     }
 }
 </style>
