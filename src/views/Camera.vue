@@ -770,4 +770,22 @@ h4 {
         white-space: nowrap;
     }
 }
+
+/* ---- 手机：符号表从 3 列收缩，避免中文被挤成竖排 ---- */
+@media (max-width: 900px) {
+    .symTable {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 2px 14px;
+    }
+}
+
+@media (max-width: 640px) {
+    .symTable {
+        grid-template-columns: 1fr;
+    }
+
+    .symRow .what {
+        white-space: nowrap;
+    }
+}
 </style>

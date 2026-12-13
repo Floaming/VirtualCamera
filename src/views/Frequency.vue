@@ -971,4 +971,30 @@ onBeforeUnmount(() => {
         white-space: nowrap;
     }
 }
+
+/* ---- 手机：工具栏两组各占一行，图像区保持足够高度 ---- */
+@media (max-width: 900px) {
+    .toolbar {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+    }
+
+    .toolbar .group {
+        width: 100%;
+        justify-content: flex-start;
+        flex-wrap: wrap;
+        border-radius: 18px;
+    }
+
+    .panes {
+        grid-template-columns: 1fr;
+        flex: none;
+    }
+
+    /* 不再把两张图压成扁条：每块至少接近方图的高度 */
+    .panes > * {
+        min-height: min(88vw, 440px);
+    }
+}
 </style>
