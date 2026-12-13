@@ -1045,4 +1045,58 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 .meas td:nth-child(3) {
     font-weight: 500;
 }
+
+/* ---- 手机：画布在上、面板在下，整页滚动 ---- */
+@media (max-width: 900px) {
+    .app {
+        height: auto;
+    }
+
+    .body {
+        grid-template-columns: 1fr;
+        padding: 10px;
+        gap: 10px;
+    }
+
+    .canvasBox {
+        flex: none;
+        aspect-ratio: 4 / 3;
+        min-height: 220px;
+    }
+
+    .panel {
+        overflow: visible;
+    }
+
+    .panelScroll {
+        overflow: visible;
+        max-height: none;
+    }
+
+    .footer {
+        position: sticky;
+        bottom: 0;
+        z-index: 2;
+        padding-top: 8px;
+        background: var(--panel);
+    }
+}
+
+/* ---- 手机：工具栏换行、按钮不拆字 ---- */
+@media (max-width: 900px) {
+    .toolbar {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .toolbar .group {
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+
+    .toolbar button,
+    .toolbar .file {
+        white-space: nowrap;
+    }
+}
 </style>

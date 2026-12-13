@@ -719,4 +719,54 @@ h4 {
     font-weight: 500;
     font-variant-numeric: tabular-nums;
 }
+
+/* ---- 手机：参数在上、结果在下 ---- */
+@media (max-width: 900px) {
+    .page {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto;
+        height: auto;
+    }
+
+    .panel {
+        overflow: visible;
+    }
+
+    .diagramCard {
+        min-height: 0;
+    }
+}
+
+/* ---- 手机：KPI 卡与卡片头部不挤成单字 ---- */
+@media (max-width: 900px) {
+    .hero {
+        flex-wrap: wrap;
+        gap: 6px 12px;
+    }
+
+    .heroLabel {
+        white-space: nowrap;
+    }
+
+    .heroMain {
+        flex-wrap: wrap;
+        gap: 4px;
+    }
+
+    .cardHead {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .headTools {
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+
+    .headTools button,
+    .segmented,
+    .modes {
+        white-space: nowrap;
+    }
+}
 </style>

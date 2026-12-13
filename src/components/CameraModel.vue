@@ -854,7 +854,10 @@ function resize() {
     const needLeft = Math.min(-uDisp.value - 70, farX - 70)
     const needRight = 100
     const spanX = needRight - needLeft
-    const vh = Math.max(spanX / aspect, 330)
+    // 竖屏窄画布（手机）下 aspect 很小，按内容装下会把模型缩成一团，
+    // 所以给 vh 加个上限：允许裁掉一点光路远端，保证机身和光锥看得清
+    const maxVh = w < 520 ? 520 : Infinity
+    const vh = Math.min(Math.max(spanX / aspect, 330), maxVh)
     camera.left = (-vh * aspect) / 2
     camera.right = (vh * aspect) / 2
     camera.top = vh / 2
@@ -1175,5 +1178,11 @@ onBeforeUnmount(() => {
     margin-top: 6px;
     font-size: 10.5px;
     color: var(--dim);
+}
+
+@media (max-width: 900px) {
+    .model {
+        min-height: 300px;
+    }
 }
 </style>

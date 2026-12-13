@@ -953,4 +953,22 @@ onBeforeUnmount(() => {
         justify-content: flex-start;
     }
 }
+
+/* ---- 手机：顶部操作条换行、按钮不拆字 ---- */
+@media (max-width: 640px) {
+    .top {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .group {
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+
+    button,
+    .file {
+        white-space: nowrap;
+    }
+}
 </style>

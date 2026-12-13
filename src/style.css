@@ -375,3 +375,36 @@ input[type='range']:focus-visible {
         transition-duration: 0ms !important;
     }
 }
+
+/* ---- 移动端：外壳改为整页滚动 ---- */
+@media (max-width: 900px) {
+    html,
+    body,
+    #app {
+        height: auto;
+        min-height: 100dvh;
+    }
+
+    .shell {
+        height: auto;
+        min-height: 100dvh;
+    }
+}
+
+@media (max-width: 640px) {
+    .nav {
+        gap: 12px;
+        height: 52px;
+        padding: 0 12px;
+    }
+
+    .brand {
+        margin-right: 2px;
+        font-size: 14px;
+    }
+
+    .tab {
+        font-size: 12.5px;
+        padding: 8px 0;
+    }
+}
