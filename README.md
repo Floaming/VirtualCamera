@@ -9,7 +9,7 @@
 ## 功能
 
 - **图片工作台**：灰度、伽马、直方图均衡、高斯模糊、二值化、边缘检测、腐蚀、膨胀、轮廓检测、尺寸测量
-- **相机参数**：焦距/光圈/物距/传感器尺寸 → 视场角、景深、超焦距、每像素对应的实际尺寸；配 3D 相机示意和 2D 成像剖面
+- **相机参数**：焦距/光圈/物距/传感器尺寸 → 视场角、景深、超焦距、每像素对应的实际尺寸， 3D 相机示意， 2D 成像剖面
 - **频域处理**：频谱图、理想/高斯/巴特沃斯低通高通、陷波滤波、手绘掩膜
 
 ## 界面
@@ -28,7 +28,7 @@
 
 ## 技术栈
 
-Vue 3 + TypeScript + Vite，渲染用 Canvas 2D 与 Three.js，图像算法走 [OpenCV.js](https://docs.opencv.org/4.x/d5/d10/tutorial_js_root.html)（wasm，随仓库自带）。
+Vue 3 + TypeScript + Vite，渲染用 Canvas 2D 与 Three.js，图像算法用 [OpenCV.js](https://docs.opencv.org/4.x/d5/d10/tutorial_js_root.html)。
 
 ## 本地运行
 
